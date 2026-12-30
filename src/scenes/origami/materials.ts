@@ -368,6 +368,7 @@ export function createSendButtonTopTexture(size = 512): HTMLCanvasElement {
   ctx.stroke();
   ctx.restore();
 
+  // The "send" icon from Feather, https://github.com/feathericons/feather. Copyright (c) 2013-2023 Cole Bemis, MIT License (same terms as LICENSE).
   // Outline glyph on a 24-unit grid: a dart with the fold line from nose to notch.
   const unit = size * 0.0118;
   const ox = size * 0.5 - 12 * unit;

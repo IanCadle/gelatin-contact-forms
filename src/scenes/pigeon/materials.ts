@@ -447,7 +447,7 @@ function createWispProfile(): HTMLCanvasElement {
 }
 
 // ---------------------------------------------------------------------------
-// PARCHMENT, WALNUT, BRASS, JUICY RUBY WAX SEAL & SILK RIBBON
+// PARCHMENT, WALNUT, BRASS, WAX SEAL & SILK RIBBON
 // ---------------------------------------------------------------------------
 
 function createParchmentNormal(): RgbaTexture {

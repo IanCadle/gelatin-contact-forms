@@ -161,7 +161,7 @@ function evalCatmullRom(pts: readonly Vec3[], t01: number): Vec3 {
  * Breeze wisps: a few fine threads of lit dust that trail from under the carried scroll. They share
  * one lazy S and stay close together, each with a small wave and drift of its own (`drift` is how
  * far it has left the bundle by its end); the one with a `curl` radius hooks up and back on itself
- * at its end. All additive; the thread and its glow are both in the ribbon's profile. Lengths are
+ * at its end. All premultiplied; the thread and its glow are both in the ribbon's profile. Lengths are
  * in metres.
  */
 const WISP_SAMPLES = 72;
@@ -727,7 +727,6 @@ export function createPigeonScene(): ContactSceneController {
   };
 
   const addBird = (scene: ReturnType<typeof buildStage>, mats: PigeonMaterials, pigeonMeshes: PigeonMeshSet): void => {
-    // 100% Procedural Museum-Craft Carrier Pigeon (seamless unified body + iridescent neck!)
     scene.add(PIGEON_PART_IDS.body, pigeonMeshes.body, mats.pigeonCoat.id!, { dynamic: true });
     scene.add(PIGEON_PART_IDS.plumage, pigeonMeshes.plumage, mats.pigeonDown.id!, { dynamic: true, castShadow: false });
     scene.add(PIGEON_PART_IDS.bill, pigeonMeshes.bill, mats.pigeonBill.id!, { dynamic: true });
@@ -749,7 +748,7 @@ export function createPigeonScene(): ContactSceneController {
     scene.add(PIGEON_PART_IDS.footLeft, pigeonMeshes.footLeft, mats.pigeonLeg.id!, { dynamic: true });
     scene.add(PIGEON_PART_IDS.footRight, pigeonMeshes.footRight, mats.pigeonLeg.id!, { dynamic: true });
 
-    // Four Sculpted Luminous White Downy Feathers
+    // Four shed feathers, hidden until they fall.
     scene.add(SCROLL_IDS.feather0, pigeonMeshes.downyFeathers[0], mats.downyFeather.id!, { dynamic: true, visible: false });
     scene.add(SCROLL_IDS.feather1, pigeonMeshes.downyFeathers[1], mats.downyFeather.id!, { dynamic: true, visible: false });
     scene.add(SCROLL_IDS.feather2, pigeonMeshes.downyFeathers[2], mats.downyFeather.id!, { dynamic: true, visible: false });
@@ -799,9 +798,7 @@ export function createPigeonScene(): ContactSceneController {
     // ------------------------------------------------------------------
     // 2. CARRIER PIGEON CHOREOGRAPHY
     // ------------------------------------------------------------------
-    // Perched cleanly beside the upper-right of the upright portrait scroll in a charming 3/4
-    // presentation matching v1-scroll-pigeon-hero.jpg — showing sculpted head, chalky cere,
-    // glossy amber-ringed eye, shimmering emerald-violet neck, bold double wingbars & visible coral feet!
+    // Perched beside the upper right corner of the sheet, as in designs/v1-scroll-pigeon-hero.jpg.
     const idleScale = PIGEON_PERCH.scale;
     // Idle is seen from straight above, so the perch is a cheat: the bird leans away from the lens
     // (roll) until the camera sees its flank the way a standing bird looks from a raised

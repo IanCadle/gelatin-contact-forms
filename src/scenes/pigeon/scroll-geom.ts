@@ -249,7 +249,7 @@ export interface ParchmentRollState {
  * At `roll01 = 0`: flat on the desk (`y = SCROLL_PAPER_Y`, `z in [-H/2, +H/2]`).
  * As `roll01 -> 1`: rolls smoothly from top (`v=0`) into a 1.8-turn Archimedean spiral
  * centred at `(0, SCROLL_PAPER_Y + SCROLL_ROLLED_RADIUS + ROLL_HOVER, 0)` with an exposed outer
- * curled paper lip facing upper-front — matching `02 · ROLL & SEAL` 1:1!
+ * curled paper lip facing upper-front, as in `02 · ROLL & SEAL`.
  */
 export function evaluateParchmentRoll(parchment: DeformableParchment, roll01: number): ParchmentRollState {
   const roll = clamp01(roll01);
@@ -268,7 +268,7 @@ export function evaluateParchmentRoll(parchment: DeformableParchment, roll01: nu
   const arcRoll = roll * L;
   // Raw cylinder contact Z before centering shift: starts at -L/2 (top edge), advances toward +L/2
   const rawRollZ = -L * 0.5 + arcRoll;
-  // Shift the whole sheet back smoothly so the finished rolled cylinder sits centered cleanly at local Z = 0!
+  // Shift the whole sheet back smoothly so the finished rolled cylinder sits centred at local Z = 0.
   const centerShiftZ = -rawRollZ * smoothstep(0.0, 1.0, roll);
   const mainBolsterZ = rawRollZ + centerShiftZ;
   // The finished roll lifts off the desk a little, so it reads as an object and throws an offset shadow.
@@ -359,7 +359,7 @@ export function evaluateParchmentRoll(parchment: DeformableParchment, roll01: nu
       const deckleScale = 1 - roll * 0.45;
       const x = (u * 2 - 1) * halfW + xEdgeOffset * deckleScale;
 
-      // Gentle paper wave on flat idle sheet (pinned cleanly at all 4 corners for DOM overlay!)
+      // Gentle paper wave on flat idle sheet (pinned at all four corners for the DOM overlay)
       const pinFade = Math.sin(u * Math.PI) * Math.sin(v * Math.PI);
       const waveY = flatWaveAmp * pinFade * Math.sin(v * Math.PI * 2.5 + u * 1.6);
 
@@ -393,7 +393,7 @@ export function evaluateParchmentRoll(parchment: DeformableParchment, roll01: nu
   }
 
   // Secondary (bottom) bolster tracks the unrolled bottom edge of the sheet and tucks cleanly
-  // into the main roll once the sheet finishes winding!
+  // into the main roll once the sheet finishes winding.
   const flatRem = (1 - roll) * L;
   const bottomEdgeZ = mainBolsterZ + flatRem;
   const mergeT = smoothstep(0.76, 0.94, roll);

@@ -93,6 +93,6 @@ The four boards in [`designs/`](designs/) were made with an image generator befo
 
 ## Licence
 
-[MIT](LICENSE). Gelatin is MIT licensed too. The shader noise in the bottle demo uses [Hash without Sine](https://www.shadertoy.com/view/4djSRW) by David Hoskins, also MIT. The fonts (Inter, Playfair Display, Cormorant Garamond, JetBrains Mono) are served by Google Fonts under the SIL Open Font License.
+[MIT](LICENSE). Gelatin is MIT licensed too. The shader noise in the bottle demo uses [Hash without Sine](https://www.shadertoy.com/view/4djSRW) by David Hoskins, also MIT. The paper plane on the origami Send button is the "send" icon from [Feather](https://github.com/feathericons/feather) by Cole Bemis, also MIT. The fonts (Inter, Playfair Display, Cormorant Garamond, JetBrains Mono) are served by Google Fonts under the SIL Open Font License.
 
 If you host a build, put this `LICENSE` and the `LICENSE` and `NOTICE` files from `node_modules/@gelatin/engine` next to it.

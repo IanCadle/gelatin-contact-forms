@@ -206,7 +206,7 @@ async function bootstrap(): Promise<void> {
     void showIdle(viewer, controller, false);
   };
 
-  /** Back to the empty form, with the clock running again. */
+  /** Back to the open form, what was typed still in it, with the clock running again. */
   const showIdle = async (v: ViewerHandle, scene: ContactSceneController, instant: boolean): Promise<void> => {
     seekPinnedProgress = null;
     scene.setSendHover(false);
