@@ -6,7 +6,7 @@ Built with [Gelatin](https://github.com/IanCadle/Gelatin), a WebGPU engine for t
 
 [![All three forms filled in and sent, one after another](docs/media/preview.webp)](https://github.com/IanCadle/gelatin-contact-forms/releases/download/v1.0.0/gelatin-contact-forms.mp4)
 
-[**Get the video with sound**](https://github.com/IanCadle/gelatin-contact-forms/releases/download/v1.0.0/gelatin-contact-forms.mp4) (1080p, 60 fps, 43 seconds)
+[**Get the video with sound**](https://github.com/IanCadle/gelatin-contact-forms/releases/download/v1.0.0/gelatin-contact-forms.mp4) (1080p, 60 fps, 42 seconds)
 
 ## The three forms
 
