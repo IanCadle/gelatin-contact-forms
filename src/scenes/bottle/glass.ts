@@ -1,5 +1,6 @@
 import type { Vec3, ViewerHandle } from '@gelatin/engine';
 import type { CustomRenderPassDesc } from '@gelatin/engine/gpu';
+import { compileAhead } from '../../core/viewer-util';
 import { BODY_RADIUS, BOTTLE_BASE_Y, BOTTLE_TOP_Y, createGlassSection } from './bottle-geom';
 
 /**
@@ -523,6 +524,18 @@ function sectionData(): { data: Float32Array; count: number; outerCount: number 
   return { data, count: points.length, outerCount };
 }
 
+const GLASS_LAYOUT = [
+  { binding: 0, visibility: VERTEX | FRAGMENT, buffer: { type: 'uniform' } },
+  { binding: 1, visibility: FRAGMENT, sampler: { type: 'filtering' } },
+  { binding: 2, visibility: FRAGMENT, texture: { sampleType: 'float' } },
+  { binding: 3, visibility: FRAGMENT, texture: { sampleType: 'float' } },
+  { binding: 4, visibility: FRAGMENT, texture: { sampleType: 'depth' } },
+] satisfies NonNullable<CustomRenderPassDesc['bindGroupLayoutEntries']>;
+
+/** Compiles the glass shader in the background. Call it before `createGlass`, which needs it on the spot. */
+export const compileGlass = (viewer: ViewerHandle): Promise<void> =>
+  compileAhead(viewer, GLASS_WGSL, [{ vertex: 'vs_glass', fragment: 'fs_glass', layout: GLASS_LAYOUT }]);
+
 /**
  * Registers the glass pass. Returns null when the backend cannot run it; the caller then shows the
  * bottle as a mesh in the engine's own glass. Call before `createSea`, whose splash lands in front.
@@ -531,14 +544,6 @@ export function createGlass(viewer: ViewerHandle): Glass | null {
   if (viewer.backend !== 'webgpu') return null;
 
   const state = new Float32Array(20);
-  const layout = [
-    { binding: 0, visibility: VERTEX | FRAGMENT, buffer: { type: 'uniform' } },
-    { binding: 1, visibility: FRAGMENT, sampler: { type: 'filtering' } },
-    { binding: 2, visibility: FRAGMENT, texture: { sampleType: 'float' } },
-    { binding: 3, visibility: FRAGMENT, texture: { sampleType: 'float' } },
-    { binding: 4, visibility: FRAGMENT, texture: { sampleType: 'depth' } },
-  ] satisfies NonNullable<CustomRenderPassDesc['bindGroupLayoutEntries']>;
-
   viewer.addRenderPass({
     id: 'glass',
     wgsl: GLASS_WGSL,
@@ -548,7 +553,7 @@ export function createGlass(viewer: ViewerHandle): Glass | null {
     needsOpaqueColor: true,
     needsDepth: true,
     includeFrameBindGroup: true,
-    bindGroupLayoutEntries: layout,
+    bindGroupLayoutEntries: GLASS_LAYOUT,
     blend: COVER,
     depthWrite: true,
     topology: 'triangle-strip',
@@ -582,7 +587,7 @@ export function createGlass(viewer: ViewerHandle): Glass | null {
 
       const uniforms = device.createBuffer({ size: state.byteLength, usage: UNIFORM });
       const sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
-      const groupLayout = device.createBindGroupLayout({ entries: layout });
+      const groupLayout = device.createBindGroupLayout({ entries: GLASS_LAYOUT });
       return {
         uniforms,
         bind: (color: unknown, depth: unknown) =>

@@ -1,5 +1,6 @@
 import { createPRNG, defineMaterial, type Expr, type MaterialDesc, type MaterialInput, type TextureInput } from '@gelatin/engine';
 import { createBlankPaperCanvas, parchmentInset } from '../../core/paper-texture';
+import { breathe } from '../../core/viewer-util';
 import { COAT_LENGTH, PLUMAGE_SHEET_GREY, WING_PLAN, collarAt, WING_SHEET_RECT, farWingEdge, nearWingEdge, pl, shieldFold, smoothCurve, wingChordAt, wingFeatherPoint, type Curve, type WingFeather } from './pigeon-rig';
 import { SCROLL_SHEET_HEIGHT, SCROLL_SHEET_WIDTH } from './scroll-geom';
 
@@ -417,7 +418,8 @@ function makeOffscreenCanvas(w: number, h: number): { canvas: HTMLCanvasElement;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
-  const ctx = canvas.getContext('2d');
+  // Kept in memory: reading one back from the graphics card waits for the shaders it is compiling.
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) throw new Error('Failed to acquire 2D canvas context');
   return { canvas, ctx };
 }
@@ -450,7 +452,7 @@ function createWispProfile(): HTMLCanvasElement {
 // PARCHMENT, WALNUT, BRASS, WAX SEAL & SILK RIBBON
 // ---------------------------------------------------------------------------
 
-function createParchmentNormal(): RgbaTexture {
+async function createParchmentNormal(): Promise<RgbaTexture> {
   const w = 512;
   const h = 512;
   const fbmLow = makeTiledFbm(3011, 8, 3);
@@ -458,6 +460,7 @@ function createParchmentNormal(): RgbaTexture {
   const height = new Float32Array(w * h);
 
   for (let y = 0; y < h; y++) {
+    if (y % 256 === 0) await breathe();
     const v = y / h;
     for (let x = 0; x < w; x++) {
       const u = x / w;
@@ -467,6 +470,7 @@ function createParchmentNormal(): RgbaTexture {
       height[y * w + x] = tooth * 0.55 + wave * 0.45 + laid;
     }
   }
+  await breathe();
   return heightToNormal(height, w, h, 0.72, true);
 }
 
@@ -958,12 +962,13 @@ function paintWingFeather(ctx: CanvasRenderingContext2D, f: WingFeather, paint: 
  * the wing has no edge where it leaves the shoulder. The colours are the final ones; the meshes
  * are white.
  */
-function createWingSheetTextures(): { upper: RgbaTexture; under: RgbaTexture } {
+async function createWingSheetTextures(): Promise<{ upper: RgbaTexture; under: RgbaTexture }> {
   const S = 1024;
   const R = WING_SHEET_RECT;
   const { flight, upperCoverts, underCoverts } = WING_PLAN;
 
-  const sheet = (base: Rgb, body: Rgb, draw: (ctx: CanvasRenderingContext2D) => void): RgbaTexture => {
+  const sheet = async (base: Rgb, body: Rgb, draw: (ctx: CanvasRenderingContext2D) => void | Promise<void>): Promise<RgbaTexture> => {
+    await breathe();
     const canvas = document.createElement('canvas');
     canvas.width = S;
     canvas.height = S;
@@ -972,7 +977,7 @@ function createWingSheetTextures(): { upper: RgbaTexture; under: RgbaTexture } {
     ctx.fillRect(0, 0, S, S);
     const sx = S / (R.x1 - R.x0), sz = S / (R.z1 - R.z0);
     ctx.setTransform(sx, 0, 0, -sz, -R.x0 * sx, R.z1 * sz);
-    draw(ctx);
+    await draw(ctx);
     const fade = ctx.createLinearGradient(-0.012, 0, 0.1, 0);
     fade.addColorStop(0, css(body, 1));
     fade.addColorStop(0.3, css(body, 0.75));
@@ -980,6 +985,7 @@ function createWingSheetTextures(): { upper: RgbaTexture; under: RgbaTexture } {
     fade.addColorStop(1, css(body, 0));
     ctx.fillStyle = fade;
     ctx.fillRect(R.x0, R.z0, 0.1 - R.x0, R.z1 - R.z0);
+    await breathe();
     const rgba = new Uint8Array(ctx.getImageData(0, 0, S, S).data.buffer);
     // A little grain: flat paint breaks into blotches when the texture is block-compressed.
     const grain = createPRNG(7151);
@@ -1000,7 +1006,7 @@ function createWingSheetTextures(): { upper: RgbaTexture; under: RgbaTexture } {
   // The dusky ends are warm in the paint: the room's fill is cool on the upper side and turned neutral ones slate blue.
   const PRIMARY: Rgb = [172, 170, 167];
   const DUSK: Rgb = [98, 87, 76];
-  const upper = sheet(GREY, UPPER_ROOT, (ctx) => {
+  const upper = await sheet(GREY, UPPER_ROOT, (ctx) => {
     const rng = createPRNG(7103);
     for (let i = flight.length - 1; i >= 0; i--) {
       const q = flight[i]!;
@@ -1077,7 +1083,7 @@ function createWingSheetTextures(): { upper: RgbaTexture; under: RgbaTexture } {
   // Brightest along the leading edge and next to the body.
   const liningTone = (x: number, chord: number, depth: number): Rgb =>
     mixRgb(LINING, LINING_LIT, Math.max(1 - smoothstep(0, 0.6 * depth, chord), 0.8 * (1 - smoothstep(0.01, 0.15, x))));
-  const under = sheet(LINING, UNDER_ROOT, (ctx) => {
+  const under = await sheet(LINING, UNDER_ROOT, async (ctx) => {
     const rng = createPRNG(7129);
     for (const q of flight) {
       const inner = 1 - smoothstep(0.03, 0.12, q.x);
@@ -1089,6 +1095,7 @@ function createWingSheetTextures(): { upper: RgbaTexture; under: RgbaTexture } {
     const image = ctx.getImageData(0, 0, S, S);
     const px = image.data;
     for (let j = 0; j < S; j++) {
+      if (j % 256 === 0) await breathe();
       const z = R.z1 - ((j + 0.5) / S) * (R.z1 - R.z0);
       for (let i = 0; i < S; i++) {
         const x = R.x0 + ((i + 0.5) / S) * (R.x1 - R.x0);
@@ -1843,33 +1850,34 @@ export function createWindowCookies(): WindowCookies {
   };
 }
 
-/** Every sheet that is painted in no time: about a second for all of them. */
-export function paintLightSheets() {
+/** Every sheet that is painted quickly: about a second for all of them, with a gap after each. */
+export async function paintLightSheets() {
+  const paint = <T>(sheet: () => T | Promise<T>): Promise<T> => breathe().then(sheet);
   return {
-    wallNormal: createWallNormal(),
-    parchmentNormal: createParchmentNormal(),
-    endCapTex: createParchmentEndCapTextures(),
-    walnutTex: createWalnutTextures(),
-    brassTex: createBrassTextures(),
-    waxNormal: createWaxNormal(),
-    bolsterAlbedo: createBolsterAlbedo(),
-    bolsterNormal: createBolsterNormal(),
-    silkTex: createSilkRibbonTextures(),
-    strandTex: createStrandTexture(),
+    wallNormal: await paint(createWallNormal),
+    parchmentNormal: await paint(createParchmentNormal),
+    endCapTex: await paint(createParchmentEndCapTextures),
+    walnutTex: await paint(createWalnutTextures),
+    brassTex: await paint(createBrassTextures),
+    waxNormal: await paint(createWaxNormal),
+    bolsterAlbedo: await paint(createBolsterAlbedo),
+    bolsterNormal: await paint(createBolsterNormal),
+    silkTex: await paint(createSilkRibbonTextures),
+    strandTex: await paint(createStrandTexture),
     // Tail quills: one feather tile.
-    flightTex: createFeatherTextures([{ width: 256, height: 1024, seed: 37, barbs: 150, rake: 0.16, shaft: 0.04, splitChance: 0.012, fray: 0.035, rootTone: 0.72, rootReach: 0.3, centre: 0.06, edge: 0.13 }], 2.0),
-    wingTex: createWingSheetTextures(),
-    downTex: createDownFeatherTexture(),
-    eyeTex: createPigeonEyeAlbedo(),
-    legTex: createLegTextures(),
-    leatherTex: createLeatherBandTextures(),
-    cereNormal: createCereNormal(),
-    sealShadowTex: createSealShadowTexture(),
-    featherShadowTex: createFeatherShadowTexture(),
+    flightTex: await paint(() => createFeatherTextures([{ width: 256, height: 1024, seed: 37, barbs: 150, rake: 0.16, shaft: 0.04, splitChance: 0.012, fray: 0.035, rootTone: 0.72, rootReach: 0.3, centre: 0.06, edge: 0.13 }], 2.0)),
+    wingTex: await createWingSheetTextures(),
+    downTex: await paint(createDownFeatherTexture),
+    eyeTex: await paint(createPigeonEyeAlbedo),
+    legTex: await paint(createLegTextures),
+    leatherTex: await paint(createLeatherBandTextures),
+    cereNormal: await paint(createCereNormal),
+    sealShadowTex: await paint(createSealShadowTexture),
+    featherShadowTex: await paint(createFeatherShadowTexture),
   };
 }
 
-export type PigeonSheets = ReturnType<typeof paintLightSheets> & HeavySheets;
+export type PigeonSheets = Awaited<ReturnType<typeof paintLightSheets>> & HeavySheets;
 
 /** One white pixel for every sheet. Materials made with these ask for the same shaders as the real ones. */
 export function blankSheets(): PigeonSheets {

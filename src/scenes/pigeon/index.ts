@@ -9,13 +9,13 @@ import {
   type ViewerHandle,
 } from '@gelatin/engine';
 import { createRibbonTrail, type RibbonTrailHandle } from '@gelatin/engine/fx/trail';
+import { DEMOS } from '../../core/demos';
 import type {
   ContactSceneController,
   FormPhase,
   PaperQuadCorners,
-  ShowcaseSceneMeta,
 } from '../../core/types';
-import { fitFov, uploadCanvas } from '../../core/viewer-util';
+import { breathe, fitFov, uploadCanvas } from '../../core/viewer-util';
 import { runHeavy } from './heavy';
 import { blankSheets, createPigeonMaterials, createWindowCookies, DESK_SHADOW_GROUPS, IDLE_BEAM_TRAVEL, paintLightSheets, type PigeonMaterials, type WindowCookies } from './materials';
 import {
@@ -51,15 +51,7 @@ import {
   type ScrollGeometrySet,
 } from './scroll-geom';
 
-const META: ShowcaseSceneMeta = {
-  id: 'scroll',
-  sendLabel: 'SEND',
-  dispatchedTitle: 'Message Dispatched',
-  resetLabel: 'Send another',
-  theme: 'parchment',
-  durationSec: 4.6,
-  toneMapping: 'pbr-neutral',
-};
+const META = DEMOS.scroll;
 
 const ROOM_IDS = {
   deskTop: 'room-desk-top',
@@ -1589,14 +1581,13 @@ export function createPigeonScene(): ContactSceneController {
 
       // Then the stage in blank materials, with a speck in each of the bird's: enough to ask for every shader.
       const blank = createPigeonMaterials(blankSheets());
-      const scroll = createScrollGeometry();
+      const scroll = await createScrollGeometry();
+      await breathe();
       const rehearsal = buildStage(cookies, blank, scroll);
       const speck = geom.bevelBox(0.001, 0.001, 0.001, 0.0002, 1);
       for (const mat of EARLY_BIRD_MATERIALS) rehearsal.add(`speck-${mat}`, speck, blank[mat].id!, { dynamic: true });
       const compiled = viewer.setScene(rehearsal, { autoFrame: false }).then(() => viewer.whenReady());
-      // A moment for the requests to go out, since the painting blocks this thread for about a second.
-      await new Promise((resolve) => setTimeout(resolve, 100));
-      const light = paintLightSheets();
+      const light = await paintLightSheets();
       const [parchmentBack, coat, foldedWing, meshes] = await heavy;
       await compiled;
       if (disposed) return;

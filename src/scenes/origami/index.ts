@@ -1,13 +1,13 @@
 import { catmullRomSpline, createScene, cylinder, mat4, raw, sunDirFromAngles } from '@gelatin/engine';
 import type { CameraPose, MeshData, SplineHandle, SunShadowBounds, ViewerHandle } from '@gelatin/engine';
+import { DEMOS } from '../../core/demos';
 import { createBlankPaperCanvas } from '../../core/paper-texture';
 import type {
   ContactSceneController,
   FormPhase,
   PaperQuadCorners,
-  ShowcaseSceneMeta,
 } from '../../core/types';
-import { fitFov, uploadCanvas } from '../../core/viewer-util';
+import { breathe, fitFov, uploadCanvas } from '../../core/viewer-util';
 import {
   BACK_RELIEF,
   createCycloramaMaterial,
@@ -39,15 +39,7 @@ import {
 } from './origami-geom';
 import type { IdleDaylight, OrigamiPaperRig } from './origami-geom';
 
-const META: ShowcaseSceneMeta = {
-  id: 'origami',
-  sendLabel: 'SEND',
-  dispatchedTitle: 'Message in Flight',
-  resetLabel: 'Send another',
-  theme: 'origami',
-  durationSec: 4.6,
-  toneMapping: 'pbr-neutral',
-};
+const META = DEMOS.origami;
 
 // Idle card: level and unrotated so the DOM form on top of it is square to the screen.
 const IDLE_PAPER_POS: readonly [number, number, number] = [0.0, 0.125, 0.08];
@@ -963,10 +955,12 @@ export function createOrigamiScene(): ContactSceneController {
       frontCanvas = document.createElement('canvas');
       cardToSheetCanvas(blankCard, frontCanvas);
       pressedSheet = createPressedSheetCanvas(frontCanvas.width, frontCanvas.height);
+      await breathe();
       const backPaper = createPaperBackCanvas();
       inkLevel = INK_FADE_STEPS;
 
-      const paperNormal = createPaperNormalTexture();
+      const paperNormal = await createPaperNormalTexture();
+      await breathe();
 
       shadowCanvas = document.createElement('canvas');
       shadowCanvas.width = SHADOW_TEX_PX;
@@ -1056,7 +1050,9 @@ export function createOrigamiScene(): ContactSceneController {
         },
       );
 
+      await breathe();
       idleDaylight = createIdleDaylight();
+      await breathe();
       idleLightStrength = 1;
       sunTurn = 0;
       scene.add('origami-idle-light', idleDaylight.mesh, createCycloramaVeilMaterial('origami-idle-light-mat'), {

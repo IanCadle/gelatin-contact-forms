@@ -1,5 +1,6 @@
 import { defineMaterial } from '@gelatin/engine';
 import type { MaterialDesc, MaterialInput } from '@gelatin/engine';
+import { breathe } from '../../core/viewer-util';
 
 export interface ProceduralTextureRgba {
   readonly rgba: Uint8Array;
@@ -123,7 +124,7 @@ export function createSeaGlassMaterial(): MaterialInput {
  * pits of no one shape or direction between them, and no gloss. The texture tiles, and `uvScale`
  * is a whole number round the cork so there is no seam.
  */
-export function createCorkMaterial(): MaterialInput {
+export async function createCorkMaterial(): Promise<MaterialInput> {
   const size = 1024;
   const albedo = new Uint8Array(size * size * 4);
   const orm = new Uint8Array(size * size * 4);
@@ -133,6 +134,7 @@ export function createCorkMaterial(): MaterialInput {
   // One tile is about 20 cm round the cork, so 84 granules across it are a little over 2 mm each.
   const GRANULES = 84;
   for (let y = 0; y < size; y++) {
+    if (y % 64 === 0) await breathe();
     const v = y / size;
     for (let x = 0; x < size; x++) {
       const u = x / size;
@@ -245,6 +247,7 @@ export function createCorkMaterial(): MaterialInput {
   }
 
   const albedoTex = { rgba: albedo, width: size, height: size };
+  await breathe();
 
   return {
     id: 'natural-cork',
@@ -461,7 +464,6 @@ export function createCardShadowMaterial(): MaterialInput {
     specularFactor: 0,
     opacity: 1,
     alphaMode: 'BLEND',
-    depthWrite: false,
   };
 }
 

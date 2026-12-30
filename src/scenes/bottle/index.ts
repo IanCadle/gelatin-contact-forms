@@ -10,14 +10,14 @@ import {
 import type { EnvironmentInput, Quat, Vec3, ViewerHandle } from '@gelatin/engine';
 import { createParticleSystem } from '@gelatin/engine/fx';
 import type { ParticleSystemHandle } from '@gelatin/engine/fx';
+import { DEMOS } from '../../core/demos';
 import { createBlankPaperCanvas } from '../../core/paper-texture';
 import type {
   ContactSceneController,
   FormPhase,
   PaperQuadCorners,
-  ShowcaseSceneMeta,
 } from '../../core/types';
-import { fitFov, uploadCanvas } from '../../core/viewer-util';
+import { breathe, fitFov, uploadCanvas } from '../../core/viewer-util';
 import {
   BOTTLE_BASE_Y,
   BOTTLE_TOP_Y,
@@ -48,20 +48,12 @@ import {
   createScrollCoreMesh,
   createScrollMeshController,
 } from './scroll-mesh';
-import { createGlass } from './glass';
+import { compileGlass, createGlass } from './glass';
 import type { Glass } from './glass';
-import { createSea } from './sea';
+import { compileSea, createSea } from './sea';
 import type { Sea } from './sea';
 
-const SCENE_META: ShowcaseSceneMeta = {
-  id: 'bottle',
-  sendLabel: 'SEAL & SEND',
-  dispatchedTitle: 'Cast Adrift — Sent',
-  resetLabel: 'Write another',
-  theme: 'ocean',
-  durationSec: 4.2,
-  toneMapping: 'pbr-neutral',
-};
+const SCENE_META = DEMOS.bottle;
 
 // Ocean wind & optical parameters matched to designs/v2-bottle-ocean-concept.jpg
 const OCEAN_WIND_SPEED = 4.2;
@@ -814,7 +806,9 @@ export function createBottleScene(): ContactSceneController {
       blankPaperCanvas = createBlankPaperCanvas('ocean', 1536, 1152);
 
       const scene = createScene(ENVIRONMENT);
+      await breathe();
       const bottleMesh = createGlassBottleMesh();
+      await breathe();
 
       // Warm bounce fill, placed off-axis so it leaves no specular spot on the matte card.
       scene.addLight({
@@ -890,7 +884,7 @@ export function createBottleScene(): ContactSceneController {
       }
 
       // 4. Natural porous tapered cork
-      scene.add('bottle-cork', createCorkMesh(), createCorkMaterial(), {
+      scene.add('bottle-cork', createCorkMesh(), await createCorkMaterial(), {
         pos: CORK_IDLE_POS,
         quat: CORK_IDLE_QUAT,
         castShadow: true,
@@ -899,6 +893,7 @@ export function createBottleScene(): ContactSceneController {
         dynamic: true,
       });
 
+      await breathe();
       // 5. Deformable ivory cotton stationery sheet -> Archimedean spiral scroll (front + archival ivory back)
       scene.add('stationery-scroll', scrollCtrl.frontMesh, createStationeryMaterial(blankPaperCanvas), {
         pos: CARD_IDLE_POS,
@@ -937,6 +932,7 @@ export function createBottleScene(): ContactSceneController {
         renderOrder: 5,
       });
 
+      await breathe();
       // 6. Jute twine and bow (cinches round the roll's waist as it forms)
       scene.add('hemp-twine', createHempTwineMesh(), createHempTwineMaterial(), {
         pos: CARD_IDLE_POS,
@@ -964,10 +960,13 @@ export function createBottleScene(): ContactSceneController {
         });
       }
 
+      await breathe();
       await viewer.setScene(scene, { autoFrame: false });
+      await Promise.all([compileGlass(viewer), compileSea(viewer)]);
       if (disposed) return;
       // Before the sea, whose splash has to land in front of it
       glass = createGlass(viewer);
+      await breathe();
 
       // The iFFT waves, and the passes that shade them. Neither exists on WebGL 2.
       try {

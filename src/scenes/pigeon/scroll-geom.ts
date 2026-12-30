@@ -1,4 +1,5 @@
 import { geom, mat4, type MeshData, type Vec3 } from '@gelatin/engine';
+import { breathe } from '../../core/viewer-util';
 
 // The idle form is the hero mockup's: a sheet a little wider than it is long between two fat rollers.
 export const SCROLL_SHEET_WIDTH = 1.16;
@@ -951,8 +952,9 @@ function buildRoom(): RoomGeometry {
 }
 
 
-export function createScrollGeometry(): ScrollGeometrySet {
+export async function createScrollGeometry(): Promise<ScrollGeometrySet> {
   const parchment = buildDeformableParchment();
+  await breathe();
 
   const bolsterBody = buildBolster();
 
@@ -961,10 +963,13 @@ export function createScrollGeometry(): ScrollGeometrySet {
   const bolsterEndCapLeft = orientAlongX(rawCap, -1, -(BOLSTER_HALF - 0.002));
   const bolsterEndCapRight = orientAlongX(rawCap, 1, BOLSTER_HALF - 0.002);
 
+  await breathe();
   const walnutCollarLeft = buildWalnutCollar(-1);
   const walnutCollarRight = buildWalnutCollar(1);
+  await breathe();
   const brassFinialLeft = buildBrassFinial(-1);
   const brassFinialRight = buildBrassFinial(1);
+  await breathe();
 
   const { waxBody, waxSendText } = buildWaxSealParts();
   const { ribbonBand, ribbonTailLeft, ribbonTailRight } = buildSilkRibbonParts();

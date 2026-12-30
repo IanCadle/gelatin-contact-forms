@@ -24,17 +24,18 @@ const chrome = await openChrome({ width: 1280, height: 720, dpr: 1, requireHardw
 const js = (code) => chrome.evaluate(`(async()=>{const api=window.__gelatinContact;${code}})()`);
 const look = () => js(`
   const root=document.querySelector('.overlay-root');
-  const cover=[...root.children].find((e)=>e.style.zIndex==='40');
+  const cover=root.querySelector('.stage-cover');
   const inputs=root.querySelectorAll('.form-plane.is-visible.is-projected :is(input,textarea)');
   const {demo,phase,warnings}=api.getState();
   return {demo,phase:phase.kind,warnings,cover:+getComputedStyle(cover).opacity,inert:root.inert,inputs:inputs.length};`);
 const idle = (s, demo) => s.demo === demo && s.phase === 'idle' && s.cover === 0 && !s.inert && s.inputs === 3;
 
 try {
-  // The page may not show or take input before its scene is whole.
-  const seen = `(()=>{const r=document.querySelector('.overlay-root');return Boolean(r)&&r.inert})()`;
-  await chrome.goto(`${server.url}?demo=scroll&chrome=0`, seen, 180000);
-  check('form is shut while the scene loads', true);
+  // The form takes input from the start, over a picture that hides the half-built scene.
+  const open = `(()=>{const r=document.querySelector('.overlay-root'),c=r?.querySelector('.stage-cover');
+    return Boolean(c)&&!window.__gelatinContact&&!r.inert&&+getComputedStyle(c).opacity>0.95&&Boolean(r.querySelector('.form-plane.is-visible.is-projected input'))})()`;
+  await chrome.goto(`${server.url}?demo=scroll&chrome=0`, open, 20000);
+  check('form is open over a picture while the scene loads', true);
   await chrome.goto(`${server.url}?demo=scroll&chrome=0`, `Boolean(window.__gelatinContact)`, 180000);
   let s = await look();
   check('first load ends on an open, idle form', idle(s, 'scroll'), s);
@@ -50,7 +51,7 @@ try {
   // Interrupt a load at its two weak moments: in its last covered frame, and while the cover lifts.
   // From then on the cover has to stay shut until the newer demo is there.
   const interrupted = (moment) => js(`
-    const cover=[...document.querySelector('.overlay-root').children].find((e)=>e.style.zIndex==='40');
+    const cover=document.querySelector('.stage-cover');
     const v=api.getViewer(),advance=v.advance,opacity=()=>+getComputedStyle(cover).opacity;
     let next,shut=false,lowest=1,watching=true;
     const interrupt=()=>{if(next)return;next=api.switchDemo('scroll');

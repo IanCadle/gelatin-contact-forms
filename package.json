@@ -36,6 +36,8 @@
     "check:fold": "node --experimental-strip-types scripts/check-origami-fold.mjs",
     "check:visuals": "node scripts/verify-visuals.mjs",
     "check:switching": "node scripts/check-switching.mjs",
+    "check:loading": "node scripts/check-loading.mjs",
+    "stills": "node scripts/make-stills.mjs",
     "film": "node scripts/record-demo.mjs"
   },
   "dependencies": {

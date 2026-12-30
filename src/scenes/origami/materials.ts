@@ -11,6 +11,7 @@ import {
   THETA_2_DEG,
   THETA_W_DEG,
 } from './origami-geom';
+import { breathe } from '../../core/viewer-util';
 
 export interface RgbaTextureData {
   readonly rgba: Uint8Array;
@@ -101,7 +102,7 @@ const CARD_TO_KEY: readonly [number, number] = [-0.64, -0.77];
  * flanks, one leaning toward the key and one away from it by the same angle whichever way the
  * line runs, and every fold has the same light side and shade side.
  */
-export function createPaperNormalTexture(width = 1024, height = 1024): RgbaTextureData {
+export async function createPaperNormalTexture(width = 1024, height = 1024): Promise<RgbaTextureData> {
   const heights = new Float32Array(width * height);
   const lean = new Float32Array(width * height);
   // Half-width of a pressed line in metres, and the slope of its flanks at their steepest.
@@ -121,6 +122,7 @@ export function createPaperNormalTexture(width = 1024, height = 1024): RgbaTextu
   });
 
   for (let y = 0; y < height; y++) {
+    if (y % 256 === 0) await breathe();
     const rowOff = y * width;
     for (let x = 0; x < width; x++) {
       const [cx, cy] = cardXY(x, y);
@@ -149,6 +151,7 @@ export function createPaperNormalTexture(width = 1024, height = 1024): RgbaTextu
   const perMetreU = width / PAPER_WIDTH / 2;
   const perMetreV = height / PAPER_HEIGHT / 2;
   const panelTilt = 0.22;
+  await breathe();
 
   for (let y = 0; y < height; y++) {
     const ym = y > 0 ? y - 1 : 0;
@@ -289,18 +292,12 @@ export function createPaperBackCanvas(width = 720, height = 1024): HTMLCanvasEle
   const ctx = canvas.getContext('2d');
   if (!ctx) return canvas;
 
-  ctx.fillStyle = '#fdfdfc';
-  ctx.fillRect(0, 0, width, height);
-
-  const img = ctx.getImageData(0, 0, width, height);
-  const data = img.data;
+  const img = ctx.createImageData(width, height);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const n = (hash2D(x, y, 7331) - 0.5) * 4.0;
-      const idx = (y * width + x) * 4;
-      data[idx] = Math.max(0, Math.min(255, Math.round(data[idx]! + n)));
-      data[idx + 1] = Math.max(0, Math.min(255, Math.round(data[idx + 1]! + n)));
-      data[idx + 2] = Math.max(0, Math.min(255, Math.round(data[idx + 2]! + n)));
+      // The array rounds, and stops at 255.
+      img.data.set([253 + n, 253 + n, 252 + n, 255], (y * width + x) * 4);
     }
   }
   ctx.putImageData(img, 0, 0);
@@ -482,8 +479,6 @@ export function createCycloramaVeilMaterial(id = 'origami-cyclorama-veil-mat', o
     blending: 'normal',
     opacity,
     unlit: true,
-    depthTest: true,
-    depthWrite: false,
     color: '#ffffff',
   };
 }
@@ -497,8 +492,6 @@ export function createShadowDecalMaterial(id: string, shadowCanvas: HTMLCanvasEl
     opacity: 1.0,
     unlit: true,
     doubleSided: false,
-    depthTest: true,
-    depthWrite: false,
     color: '#ffffff',
     baseColorTexture: shadowCanvas,
     wrapS: 'clamp',
@@ -532,8 +525,6 @@ export function createRibbonMaterial(id: string): MaterialInput {
     blending: 'normal',
     unlit: true,
     doubleSided: true,
-    depthTest: true,
-    depthWrite: false,
     color: '#ffffff',
   };
 }

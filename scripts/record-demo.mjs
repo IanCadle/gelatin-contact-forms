@@ -18,6 +18,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { openChrome, serve, sleep } from '@gelatin/engine/testing';
+import { connect } from './devtools.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const option = (name, fallback) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
@@ -120,31 +121,6 @@ function installClock() {
   };
 }
 
-/** A second DevTools connection to the same page, for input and screenshots. */
-async function connect(userDir) {
-  const [port, address] = fs.readFileSync(path.join(userDir, 'DevToolsActivePort'), 'utf8').trim().split(/\r?\n/);
-  const ws = new WebSocket(`ws://127.0.0.1:${port}${address}`);
-  await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
-  const waiting = new Map();
-  let id = 0;
-  let sessionId;
-  ws.onmessage = ({ data }) => {
-    const m = JSON.parse(data);
-    const p = waiting.get(m.id);
-    waiting.delete(m.id);
-    if (m.error) p?.reject(new Error(m.error.message)); else p?.resolve(m.result);
-  };
-  const send = (method, params = {}) => new Promise((resolve, reject) => {
-    waiting.set(++id, { resolve, reject });
-    ws.send(JSON.stringify({ id, method, params, sessionId }));
-  });
-  const { targetInfos } = await send('Target.getTargets');
-  const page = targetInfos.filter((t) => t.type === 'page').at(-1);
-  ({ sessionId } = await send('Target.attachToTarget', { targetId: page.targetId, flatten: true }));
-  await send('Page.enable');
-  return { send, close: () => ws.close() };
-}
-
 const server = await serve({ folders: { '/': dist }, pages: { '/': fs.readFileSync(path.join(dist, 'index.html')) } });
 const chrome = await openChrome({ ...SIZE, requireHardware: true, lockLabel: 'record-demo' });
 const js = (code) => chrome.evaluate(`(async()=>{const api=window.__gelatinContact,clock=window.__clock;${code}})()`);
@@ -239,7 +215,8 @@ try {
       await film(13); // the cover closes
       await js(`api.setFormData({name:'',email:'',message:''})`);
       const until = Date.now() + 180000;
-      while (await js(`return document.getElementById('overlay-root').inert`)) {
+      // Shut while the next picture arrives, then under that picture until the scene is live.
+      while (await js(`return document.getElementById('overlay-root').inert || document.querySelector('.stage-cover').style.opacity !== '0'`)) {
         if (Date.now() > until) throw new Error(`${take.demo} did not load`);
         await sleep(100);
       }

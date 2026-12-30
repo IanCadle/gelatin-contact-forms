@@ -9,6 +9,8 @@
     <link
       href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Playfair+Display:wght@400;500&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media = 'all'"
     />
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
@@ -17,7 +19,7 @@
       <div id="stage" aria-label="Interactive 3D contact form canvas"></div>
       <div id="overlay-root" class="overlay-root"></div>
 
-      <aside id="showcase-chrome" class="showcase-chrome" aria-label="Showcase controls">
+      <aside id="showcase-chrome" class="showcase-chrome" aria-label="Showcase controls" hidden>
         <div class="showcase-bar">
           <div class="showcase-brand" title="Gelatin Engine v1.9 Showcase">
             <span class="showcase-brand__dot" aria-hidden="true"></span>

@@ -1,4 +1,5 @@
-import { mountViewer, type PickHit, type ToneMappingMode, type ViewerHandle } from '@gelatin/engine';
+import type { PickHit, ToneMappingMode, ViewerHandle } from '@gelatin/engine';
+import { DEMOS } from './core/demos';
 import { DomOverlayController } from './core/dom-overlay';
 import {
   DEFAULT_FORM_DATA_BY_DEMO,
@@ -12,9 +13,6 @@ import type {
   DemoId,
   FormPhase,
 } from './core/types';
-import { createBottleScene } from './scenes/bottle';
-import { createOrigamiScene } from './scenes/origami';
-import { createPigeonScene } from './scenes/pigeon';
 
 export interface GelatinContactDebugApi {
   switchDemo(id: DemoId): Promise<void>;
@@ -50,16 +48,12 @@ function parseInitialParams(): { demo: DemoId; chromeHidden: boolean } {
   return { demo, chromeHidden };
 }
 
-function createControllerForDemo(id: DemoId): ContactSceneController {
-  switch (id) {
-    case 'scroll':
-      return createPigeonScene();
-    case 'bottle':
-      return createBottleScene();
-    case 'origami':
-      return createOrigamiScene();
-  }
-}
+/** Each scene is a download of its own, so a page that shows one form never fetches the other two. */
+const LOAD_SCENE: Record<DemoId, () => Promise<ContactSceneController>> = {
+  scroll: () => import('./scenes/pigeon').then((m) => m.createPigeonScene()),
+  bottle: () => import('./scenes/bottle').then((m) => m.createBottleScene()),
+  origami: () => import('./scenes/origami').then((m) => m.createOrigamiScene()),
+};
 
 /** Progress values at which, between them, every part of a send animation is on screen. */
 const WARM_UP_STOPS = [0.02, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1];
@@ -155,7 +149,13 @@ async function bootstrap(): Promise<void> {
   let orbitEnabled = false;
   let seekPinnedProgress: number | null = null;
   let switchGeneration = 0;
-  let isSwitching = false;
+  /**
+   * `loading`: the form lies over a picture of its scene. `live`: the scene is there. `missing`: this
+   * browser cannot draw it, so the form stays on the picture and is confirmed without an animation.
+   */
+  let stage: 'loading' | 'live' | 'missing' = 'loading';
+  /** Send was pressed while the scene was loading. The animation plays as soon as it can. */
+  let sendWaiting = false;
   let activeSwitchPromise: Promise<void> = Promise.resolve();
 
   const resetTaaSafe = (v: ViewerHandle): void => {
@@ -181,9 +181,19 @@ async function bootstrap(): Promise<void> {
   };
 
   const triggerSend = (): void => {
-    if (!viewer || !controller || isSwitching) return;
-    if (phase.kind !== 'idle') return;
+    if (phase.kind !== 'idle' || sendWaiting) return;
 
+    if (stage === 'loading') {
+      sendWaiting = true;
+      overlay.setWaiting(true);
+    } else playSend();
+  };
+
+  const playSend = (): void => {
+    if (!viewer || !controller || stage !== 'live') {
+      setPhase({ kind: 'dispatched' });
+      return;
+    }
     seekPinnedProgress = null;
     controller.setSendHover(false);
 
@@ -200,8 +210,17 @@ async function bootstrap(): Promise<void> {
     sound.playSendSequence(currentDemo, controller.meta.durationSec);
   };
 
+  /** Ends the wait of a message that was sent early, and plays its animation unless its form has gone. */
+  const endWait = (play: boolean): void => {
+    if (!sendWaiting) return;
+    sendWaiting = false;
+    overlay.setWaiting(false);
+    if (play) playSend();
+  };
+
   const reset = (): void => {
-    if (!viewer || !controller || isSwitching) return;
+    if (stage === 'missing') setPhase({ kind: 'idle' });
+    if (!viewer || !controller || stage !== 'live') return;
     sound.cancelScheduled();
     void showIdle(viewer, controller, false);
   };
@@ -221,7 +240,7 @@ async function bootstrap(): Promise<void> {
   };
 
   const seekSend = async (progress01: number): Promise<void> => {
-    while (isSwitching) await activeSwitchPromise;
+    while (stage === 'loading') await activeSwitchPromise;
     if (!viewer || !controller) return;
     sound.cancelScheduled();
     const p = Math.max(0, Math.min(1, Number(progress01) || 0));
@@ -263,31 +282,30 @@ async function bootstrap(): Promise<void> {
     },
     onTyping: () => {
       sound.playKeyTick();
-      controller?.onUserTyping();
+      if (stage === 'live') controller?.onUserTyping();
     },
     onSend: () => {
       triggerSend();
     },
     onSendHover: (hovered) => {
       if (hovered) sound.playHoverTick();
-      controller?.setSendHover(hovered);
+      if (stage === 'live') controller?.setSendHover(hovered);
     },
     onReset: () => {
       reset();
     },
   });
   overlay.setChromeHidden(chromeHidden);
-  void overlay.cover(initialDemo);
 
   const handlePickHit = (hit: PickHit | null): void => {
-    if (phase.kind !== 'idle' || isSwitching) return;
+    if (phase.kind !== 'idle' || stage !== 'live') return;
     if (isSendMeshHit(hit)) {
       triggerSend();
     }
   };
 
   const handleTick = (dt: number, elapsedSec: number, v: ViewerHandle): void => {
-    if (!controller || isSwitching) return;
+    if (!controller || stage !== 'live') return;
 
     if (seekPinnedProgress !== null) {
       controller.seekSend(seekPinnedProgress, v);
@@ -329,18 +347,17 @@ async function bootstrap(): Promise<void> {
   };
 
   /**
-   * Takes the whole flight through once, out of sight: every part is uploaded, compiled and drawn
-   * here instead of at its first appearance after a click on Send.
+   * Takes the whole flight through once, behind the picture: every part is uploaded, compiled and
+   * drawn here instead of at its first appearance after a click on Send.
    */
   const warmUp = async (v: ViewerHandle, scene: ContactSceneController, stale: () => boolean): Promise<void> => {
+    overlay.warmUpConfirmation();
     await scene.applyFormTexture(v, renderFormCanvas(scene.meta.theme, formData));
     // The second time round nothing is left out any more, so each part really gets drawn.
     for (let round = 0; round < 2; round++) {
       for (const p of WARM_UP_STOPS) {
         if (stale()) return;
         scene.seekSend(p, v);
-        // The form fades out under the cover as it does after a click.
-        setPhase({ kind: 'animating', stage: '', progress: p });
         await v.advance(0.016);
       }
       await v.whenReady();
@@ -348,25 +365,35 @@ async function bootstrap(): Promise<void> {
   };
 
   const switchDemo = async (id: DemoId): Promise<void> => {
-    if (!viewer || !VALID_DEMOS.includes(id)) return;
-    const v = viewer;
+    if (!VALID_DEMOS.includes(id)) return;
 
     const gen = ++switchGeneration;
     const stale = (): boolean => gen !== switchGeneration;
-    isSwitching = true;
+    stage = 'loading';
     currentDemo = id;
     updateTabUi(id);
     syncUrlDemo(id);
     sound.cancelScheduled();
     seekPinnedProgress = null;
+    endWait(false);
+    if (!userEditedForm) formData = { ...DEFAULT_FORM_DATA_BY_DEMO[id] };
 
     // One switch at a time: two scenes mounting into the same viewer leave each other's sea, lamps
     // and passes behind. Of several clicks in a row only the last one gets as far as mounting.
     const earlier = activeSwitchPromise.catch(() => {});
     activeSwitchPromise = (async () => {
-      await overlay.cover(id);
+      await overlay.open(id, () => formData);
+      if (!stale()) {
+        appEl.dataset.theme = DEMOS[id].theme;
+        setPhase({ kind: 'idle' }, true);
+      }
+      // Only now, so that on a slow line the picture does not share it with the engine.
+      const loaded = Promise.all([mountOnce(), LOAD_SCENE[id]()]);
+      // Awaited below. Until then a failed download is not an unhandled one.
+      loaded.catch(() => {});
       await earlier;
       if (stale()) return;
+      const [v, scene] = await loaded;
 
       // Frames are drawn on request until the scene is whole.
       await v.advance(0, { waitGpu: false });
@@ -383,11 +410,6 @@ async function bootstrap(): Promise<void> {
         }
       }
 
-      if (!userEditedForm) {
-        formData = { ...DEFAULT_FORM_DATA_BY_DEMO[id] };
-      }
-
-      const scene = createControllerForDemo(id);
       (v.renderer as { setToneMapping?(mode: ToneMappingMode): boolean }).setToneMapping?.(
         scene.meta.toneMapping,
       );
@@ -397,92 +419,95 @@ async function bootstrap(): Promise<void> {
       await scene.mount(v);
       if (stale()) return;
 
-      appEl.dataset.theme = scene.meta.theme;
-      overlay.setScene(scene.meta, formData);
       if (v.getOrbitEnabled() !== orbitEnabled) {
         v.setOrbitEnabled(orbitEnabled);
       }
       await warmUp(v, scene, stale);
       if (stale()) return;
-      // At once: the confirmation shown during the warm-up must not still be fading when the cover lifts.
       await showIdle(v, scene, true);
       await drawUntilComplete(v);
       await v.advance(0.016, { resumeRealtime: true });
       if (stale()) return;
-      isSwitching = false;
+      stage = 'live';
       await overlay.uncover();
+      if (!stale()) endWait(true);
     })();
     try {
       await activeSwitchPromise;
     } catch (err) {
-      // A scene that cannot be mounted must not leave the form shut behind the cover.
       if (!stale()) {
-        isSwitching = false;
-        void overlay.uncover();
+        stage = 'missing';
+        endWait(true);
       }
       throw err;
     }
   };
 
-  // Mount persistent Gelatin Cinema Viewer
-  viewer = await mountViewer(stageEl, null, {
-    preferredBackend: 'auto',
-    quality: 'cinema',
-    msaa: 4,
-    shadows: true,
-    ssao: true,
-    taa: true,
-    anisotropy: 16,
-    compactTextures: true,
-    // Culling on the graphics card pays off with thousands of parts. Here it only adds a second set of shaders to compile.
-    gpuCull: false,
-    continuous: true,
-    interactive: false,
-    autoFrame: false,
-    camera: {
-      onWarning: (msg) => recordWarning(msg),
-    },
-    onBackendSelected: (backend) => {
-      if (badgeBackend) {
-        badgeBackend.textContent = backend.toUpperCase();
-      }
-    },
-    onPick: (hit) => handlePickHit(hit),
-    onTick: (dt, elapsedSec, v) => handleTick(dt, elapsedSec, v),
-    onDeviceLost: (info) =>
-      recordWarning(`Device lost: ${info.message ?? info.reason ?? 'unknown'}`),
-  }).catch((err) => {
-    void overlay.uncover();
-    throw err;
-  });
+  /** Makes the one viewer that all three scenes take turns in. */
+  const mountStage = async (): Promise<ViewerHandle> => {
+    const { mountViewer } = await import('./core/stage');
+    const v = await mountViewer(stageEl, null, {
+      preferredBackend: 'auto',
+      quality: 'cinema',
+      msaa: 4,
+      shadows: true,
+      ssao: true,
+      taa: true,
+      anisotropy: 16,
+      compactTextures: true,
+      // Culling on the graphics card pays off with thousands of parts. Here it only adds a second set of shaders to compile.
+      gpuCull: false,
+      continuous: true,
+      interactive: false,
+      autoFrame: false,
+      camera: {
+        onWarning: (msg) => recordWarning(msg),
+      },
+      onPick: (hit) => handlePickHit(hit),
+      onTick: (dt, elapsedSec, v) => handleTick(dt, elapsedSec, v),
+      onDeviceLost: (info) =>
+        recordWarning(`Device lost: ${info.message ?? info.reason ?? 'unknown'}`),
+    });
+    // Drawn by the processor the scene would be coarse and slow. The picture under the form looks better.
+    if (v.backend === 'software') {
+      v.dispose();
+      throw new Error('No WebGPU or WebGL 2 here, so the form works without its animation.');
+    }
+    if (badgeBackend) badgeBackend.textContent = v.backend.toUpperCase();
 
-  if (badgeBackend) {
-    badgeBackend.textContent = viewer.backend.toUpperCase();
-  }
+    // More than two cascades also turns on soft sun shadows. WebGL 2 has one shadow map and warns if asked.
+    if (v.backend === 'webgpu') v.setSunCascades(4);
 
-  // More than two cascades also turns on soft sun shadows. WebGL 2 has one shadow map and warns if asked.
-  if (viewer.backend === 'webgpu') viewer.setSunCascades(4);
+    // Direct canvas click picking for 3D wax seal / cobalt button while orbit is disabled
+    let pointerDownPos: { x: number; y: number } | null = null;
+    v.canvas.addEventListener('pointerdown', (e) => {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+    });
+    v.canvas.addEventListener('pointerup', (e) => {
+      if (!pointerDownPos || phase.kind !== 'idle' || stage !== 'live') return;
+      const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      pointerDownPos = null;
+      if (dist > 6) return;
+      if (v.getOrbitEnabled()) return; // handled by viewer onPick when orbit is attached
 
-  // Direct canvas click picking for 3D wax seal / cobalt button while orbit is disabled
-  let pointerDownPos: { x: number; y: number } | null = null;
-  viewer.canvas.addEventListener('pointerdown', (e) => {
-    pointerDownPos = { x: e.clientX, y: e.clientY };
-  });
-  viewer.canvas.addEventListener('pointerup', (e) => {
-    if (!pointerDownPos || !viewer || phase.kind !== 'idle' || isSwitching) return;
-    const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
-    pointerDownPos = null;
-    if (dist > 6) return;
-    if (viewer.getOrbitEnabled()) return; // handled by viewer onPick when orbit is attached
+      const rect = v.canvas.getBoundingClientRect();
+      const cssX = e.clientX - rect.left;
+      const cssY = e.clientY - rect.top;
+      v.pickAt(cssX, cssY, { space: 'css' })
+        .then((hit) => handlePickHit(hit))
+        .catch(() => {});
+    });
+    viewer = v;
+    return v;
+  };
 
-    const rect = viewer.canvas.getBoundingClientRect();
-    const cssX = e.clientX - rect.left;
-    const cssY = e.clientY - rect.top;
-    viewer
-      .pickAt(cssX, cssY, { space: 'css' })
-      .then((hit) => handlePickHit(hit))
-      .catch(() => {});
-  });
+  let mounted: Promise<ViewerHandle> | undefined;
+  /** One viewer for the page. If it failed, say because the line dropped, the next switch tries again. */
+  const mountOnce = (): Promise<ViewerHandle> =>
+    (mounted ??= mountStage().catch((err: unknown) => {
+      mounted = undefined;
+      throw err;
+    }));
 
   // Wire showcase chrome UI controls
   for (const btn of tabButtons) {
@@ -490,14 +515,13 @@ async function bootstrap(): Promise<void> {
       const id = btn.dataset.demo as DemoId | undefined;
       if (!id || id === currentDemo) return;
       sound.unlock(e);
-      void switchDemo(id);
+      switchDemo(id).catch(reportFailure);
     });
   }
 
   btnOrbit?.addEventListener('click', () => {
-    if (!viewer) return;
     orbitEnabled = !orbitEnabled;
-    viewer.setOrbitEnabled(orbitEnabled);
+    viewer?.setOrbitEnabled(orbitEnabled);
     btnOrbit.classList.toggle('is-active', orbitEnabled);
     btnOrbit.setAttribute('aria-pressed', orbitEnabled ? 'true' : 'false');
     sound.playHoverTick();
@@ -522,12 +546,14 @@ async function bootstrap(): Promise<void> {
   });
 
   window.addEventListener('resize', () => {
-    if (viewer && controller && phase.kind === 'idle') {
+    if (stage !== 'live') overlay.placeOnStill();
+    else if (viewer && controller && phase.kind === 'idle') {
       overlay.syncProjection(viewer, controller.getPaperQuad());
     }
   });
 
-  // Mount initial demo before exposing window.__gelatinContact so tests never race mount
+  // The form opens in this very step. Exposed only once its scene is there, so the check scripts
+  // never race it.
   await switchDemo(initialDemo);
 
   window.__gelatinContact = {
@@ -546,6 +572,8 @@ async function bootstrap(): Promise<void> {
   };
 }
 
-bootstrap().catch((err) => {
-  console.error('[GelatinContact] Failed to initialize showcase:', err);
-});
+function reportFailure(err: unknown): void {
+  console.error('[GelatinContact] The 3D scene could not be shown:', err);
+}
+
+bootstrap().catch(reportFailure);

@@ -982,35 +982,64 @@ body {
   }
 }
 
-/* A first load can take several seconds. The note waits a moment, so quick loads never flash it, and
-   moves by opacity alone, which keeps running while the scene is being painted. */
+/* -------------------------------------------------------------------------- */
+/* While a Scene Loads                                                        */
+/* -------------------------------------------------------------------------- */
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A picture of the scene at rest, under the form. It gives way to the live scene once that is whole. */
 .stage-cover {
-  display: grid;
-  place-items: center;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background-size: 100% 100%;
 }
 
-.stage-cover span {
-  font-family: var(--font-serif);
-  font-size: 19px;
-  font-style: italic;
-  color: rgba(38, 32, 26, 0.78);
-  opacity: 0;
-  will-change: opacity;
-  transition: opacity 200ms;
+.stage-cover img {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  max-width: none;
+  transform: translate(-50%, -50%);
 }
 
-[inert] > .stage-cover span {
-  animation: stage-cover-note 2.4s ease-in-out 700ms infinite alternate both;
+/* Sent before the scene is ready: a ring breathes round the button until the animation can start. */
+.overlay-root--waiting :is(.send-hit-target, .ocean-send-btn)::after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border: 2.5px solid #2455e6;
+  border-radius: inherit;
+  animation: send-waiting 0.9s ease-in-out infinite alternate;
 }
 
-@keyframes stage-cover-note {
-  0% { opacity: 0; }
-  35%, 100% { opacity: 1; }
+.overlay-root--waiting .send-hit-target--parchment::after {
+  border-color: #b0281c;
+}
+
+.overlay-root--waiting .ocean-send-btn::after {
+  inset: -7px;
+  border-color: #1d7583;
+  border-radius: 15px;
+}
+
+@keyframes send-waiting {
+  from { opacity: 0.15; }
+  to { opacity: 0.9; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [inert] > .stage-cover span {
+  .overlay-root--waiting :is(.send-hit-target, .ocean-send-btn)::after {
     animation: none;
-    opacity: 1;
   }
 }

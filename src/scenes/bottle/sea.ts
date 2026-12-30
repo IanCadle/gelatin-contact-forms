@@ -1,6 +1,7 @@
 import { oceanClipmapGrid } from '@gelatin/engine';
 import type { MeshData, Vec3, ViewerHandle } from '@gelatin/engine';
 import type { CustomPassUpdateContext, CustomRenderPassDesc } from '@gelatin/engine/gpu';
+import { compileAhead } from '../../core/viewer-util';
 
 /**
  * The visible sea and sky, drawn by small WGSL passes over the engine's iFFT waves.
@@ -639,6 +640,44 @@ struct SkyV{@builtin(position)clip:vec4f,@location(0)ndc:vec2f};
 }
 `;
 
+const array2d = { sampleType: 'float', viewDimension: '2d-array' } as const;
+const seaLayout = [
+  { binding: 0, visibility: VERTEX | FRAGMENT, buffer: { type: 'uniform' } },
+  { binding: 1, visibility: VERTEX | FRAGMENT, sampler: { type: 'filtering' } },
+  { binding: 2, visibility: VERTEX, texture: array2d },
+  { binding: 3, visibility: VERTEX | FRAGMENT, texture: array2d },
+] satisfies LayoutEntries;
+const litLayout = [
+  ...seaLayout,
+  { binding: 4, visibility: FRAGMENT, texture: { sampleType: 'float' } },
+] satisfies LayoutEntries;
+const copyLayout = [
+  { binding: 5, visibility: FRAGMENT, texture: { sampleType: 'float' } },
+  { binding: 8, visibility: FRAGMENT, sampler: { type: 'filtering' } },
+] satisfies LayoutEntries;
+const softLayout = [
+  ...copyLayout,
+  { binding: 6, visibility: FRAGMENT, texture: { sampleType: 'float' } },
+  { binding: 7, visibility: FRAGMENT, texture: { sampleType: 'depth' } },
+] satisfies LayoutEntries;
+const gridBuffers = [
+  { arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] },
+] satisfies CustomRenderPassDesc['vertexBuffers'];
+
+/** Compiles every shader of the sea in the background. Call it before `createSea`, which needs them on the spot. */
+export const compileSea = (viewer: ViewerHandle): Promise<void> =>
+  compileAhead(viewer, SEA_WGSL, [
+    { vertex: 'vs_caustic', fragment: 'fs_caustic', layout: seaLayout, format: 'r16float', samples: CAUSTIC_SAMPLES },
+    { vertex: 'vs_sea', fragment: 'fs_sea', layout: litLayout, buffers: gridBuffers },
+    { vertex: 'vs_sea', fragment: 'fs_sea_far', layout: litLayout, buffers: gridBuffers },
+    { vertex: 'vs_within', fragment: 'fs_within', layout: litLayout },
+    { vertex: 'vs_sky', fragment: 'fs_sky', layout: litLayout },
+    { vertex: 'vs_glint', fragment: 'fs_glint', layout: seaLayout },
+    { vertex: 'vs_splash', fragment: 'fs_splash', layout: seaLayout },
+    { vertex: 'vs_screen', fragment: 'fs_soft', layout: softLayout },
+    { vertex: 'vs_screen', fragment: 'fs_gather', layout: copyLayout },
+  ]);
+
 /** Radius of the outer wall at evenly spaced heights, base to mouth. */
 function hullProfile(mesh: MeshData): { yMin: number; yMax: number; radii: Float32Array } {
   const p = mesh.positions;
@@ -682,30 +721,6 @@ export function createSea(viewer: ViewerHandle, bottle: MeshData): Sea | null {
   const blurred = (): boolean => data[33]! > 0;
 
   const grid = oceanClipmapGrid({ innerRadius: 3.2, maxRadius: 450, innerRings: 50, rings: 170 });
-  const array2d = { sampleType: 'float', viewDimension: '2d-array' } as const;
-  const seaLayout = [
-    { binding: 0, visibility: VERTEX | FRAGMENT, buffer: { type: 'uniform' } },
-    { binding: 1, visibility: VERTEX | FRAGMENT, sampler: { type: 'filtering' } },
-    { binding: 2, visibility: VERTEX, texture: array2d },
-    { binding: 3, visibility: VERTEX | FRAGMENT, texture: array2d },
-  ] satisfies LayoutEntries;
-  const litLayout = [
-    ...seaLayout,
-    { binding: 4, visibility: FRAGMENT, texture: { sampleType: 'float' } },
-  ] satisfies LayoutEntries;
-  const copyLayout = [
-    { binding: 5, visibility: FRAGMENT, texture: { sampleType: 'float' } },
-    { binding: 8, visibility: FRAGMENT, sampler: { type: 'filtering' } },
-  ] satisfies LayoutEntries;
-  const softLayout = [
-    ...copyLayout,
-    { binding: 6, visibility: FRAGMENT, texture: { sampleType: 'float' } },
-    { binding: 7, visibility: FRAGMENT, texture: { sampleType: 'depth' } },
-  ] satisfies LayoutEntries;
-  const gridBuffers = [
-    { arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] },
-  ] satisfies CustomRenderPassDesc['vertexBuffers'];
-
   /** Everything the passes share on the graphics card, and what is drawn ahead of the opaque pass. */
   const createShared = ({ device, queue, frameUniformBuffer }: Gpu) => {
     const upload = (src: Float32Array | Uint32Array, usage: number) => {

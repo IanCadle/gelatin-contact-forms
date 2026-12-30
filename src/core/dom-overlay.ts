@@ -1,4 +1,6 @@
 import type { ViewerHandle } from '@gelatin/engine';
+import PLACEMENT from '../stills/placement.json';
+import { DEMOS } from './demos';
 import type { ContactFormData, DemoId, FormPhase, PaperQuadCorners, ShowcaseSceneMeta } from './types';
 
 export interface DomOverlayCallbacks {
@@ -14,13 +16,21 @@ interface Pt2 {
   y: number;
 }
 
+/** Where the sheet and its Send button are on the page, in CSS pixels. */
+interface ScreenLayout {
+  /** Top left, top right, bottom left, bottom right. */
+  readonly corners: readonly [Pt2, Pt2, Pt2, Pt2];
+  readonly send: Pt2;
+  readonly sendRadius: Pt2;
+}
+
 const CANONICAL_SIZE: Record<'parchment' | 'ocean' | 'origami', readonly [number, number]> = {
   parchment: [766, 700],
   ocean: [640, 480],
   origami: [640, 480],
 };
 
-/** What the cover shows while a scene loads: about the mean colour of that scene's idle view. */
+/** Behind the picture of a scene, and in its place until it has arrived: about its mean colour. */
 const COVER_COLOR: Record<DemoId, string> = { scroll: '#e1dace', bottle: '#839d9c', origami: '#e9e8e3' };
 
 /** Just short of solid. Chrome skips whatever lies under a solid layer, so nothing would warm up. */
@@ -86,32 +96,6 @@ function projectPointCss(
   };
 }
 
-function computeQuadUvForPoint(
-  quad: PaperQuadCorners,
-  pt: readonly [number, number, number],
-): { u: number; v: number } | null {
-  const ux = quad.topRight[0] - quad.topLeft[0];
-  const uy = quad.topRight[1] - quad.topLeft[1];
-  const uz = quad.topRight[2] - quad.topLeft[2];
-
-  const vx = quad.bottomLeft[0] - quad.topLeft[0];
-  const vy = quad.bottomLeft[1] - quad.topLeft[1];
-  const vz = quad.bottomLeft[2] - quad.topLeft[2];
-
-  const px = pt[0] - quad.topLeft[0];
-  const py = pt[1] - quad.topLeft[1];
-  const pz = pt[2] - quad.topLeft[2];
-
-  const uu = ux * ux + uy * uy + uz * uz;
-  const vv = vx * vx + vy * vy + vz * vz;
-  if (uu < 1e-8 || vv < 1e-8) return null;
-
-  const u = (px * ux + py * uy + pz * uz) / uu;
-  const v = (px * vx + py * vy + pz * vz) / vv;
-  if (!Number.isFinite(u) || !Number.isFinite(v)) return null;
-  return { u, v };
-}
-
 function normalize3(x: number, y: number, z: number): [number, number, number] {
   const len = Math.hypot(x, y, z) || 1;
   return [x / len, y / len, z / len];
@@ -126,17 +110,19 @@ export class DomOverlayController {
   private readonly formPlaneEl: HTMLFormElement;
   private readonly sendHitTargetEl: HTMLButtonElement;
   private readonly dispatchedEl: HTMLElement;
+  private readonly waitingEl: HTMLElement;
   private readonly coverEl: HTMLElement;
 
   private nameInput: HTMLInputElement | null = null;
   private emailInput: HTMLInputElement | null = null;
   private messageInput: HTMLTextAreaElement | null = null;
-  private oceanSendBtn: HTMLButtonElement | null = null;
 
   private meta: ShowcaseSceneMeta | null = null;
   private data: ContactFormData = { name: '', email: '', message: '' };
   private phase: FormPhase = { kind: 'idle' };
   private chromeHidden = false;
+  private waiting = false;
+  private turn = 0;
   private lastTransformStr = '';
   private lastHitKey = '';
   private hoveredSend = false;
@@ -192,35 +178,93 @@ export class DomOverlayController {
     this.dispatchedEl.setAttribute('role', 'status');
     this.dispatchedEl.setAttribute('aria-live', 'polite');
 
+    // For screen readers: the form is shut while a message waits for its scene.
+    this.waitingEl = document.createElement('p');
+    this.waitingEl.className = 'visually-hidden';
+    this.waitingEl.setAttribute('role', 'status');
+
     this.coverEl = document.createElement('div');
-    this.coverEl.style.cssText = `position:absolute;inset:0;z-index:40;pointer-events:none;opacity:${COVER_OPACITY}`;
     this.coverEl.className = 'stage-cover';
-    this.coverEl.innerHTML = '<span>Setting the scene…</span>';
+    this.coverEl.style.opacity = String(COVER_OPACITY);
 
     this.root.append(
+      this.coverEl,
       this.editorialHeaderEl,
       this.origamiHeroEl,
       this.formPlaneEl,
       this.sendHitTargetEl,
       this.dispatchedEl,
-      this.coverEl,
+      this.waitingEl,
     );
   }
 
   /**
-   * Hides the stage behind the scene's background colour and keeps the form from taking input.
-   * Resolves when the stage is out of sight, at once if it already was.
+   * Opens a demo's form over a picture of its scene. The form can be used at once, while the scene
+   * itself is still being made behind the picture. Resolves when the stage is out of sight and the
+   * picture is there. `data` is read when the form is made.
    */
-  public async cover(demo: DemoId): Promise<void> {
-    this.root.inert = true;
-    this.coverEl.style.background = COVER_COLOR[demo];
+  public async open(demo: DemoId, data: () => ContactFormData): Promise<void> {
+    const turn = ++this.turn;
+    const still = document.createElement('img');
+    still.alt = '';
+    this.chooseStill(still, demo);
+    const loaded = still.decode().catch(() => {});
+    // The first form waits for nothing. A later one comes in together with its picture.
+    if (this.meta) {
+      this.root.inert = true;
+      await loaded;
+      if (turn !== this.turn) return;
+    }
+    this.coverEl.style.backgroundColor = COVER_COLOR[demo];
+    this.coverEl.replaceChildren(still);
+    this.phase = { kind: 'idle' };
+    this.setScene(DEMOS[demo], data());
+    this.placeOnStill();
     if (getComputedStyle(this.coverEl).opacity !== String(COVER_OPACITY)) await this.fadeCover(COVER_OPACITY, 180);
+    if (turn === this.turn) this.root.inert = false;
+    await loaded;
   }
 
-  /** Shows the stage and lets the form take input again. */
-  public async uncover(): Promise<void> {
-    this.root.inert = false;
-    await this.fadeCover(0, 420);
+  /** Takes the picture away from in front of the finished scene. */
+  public uncover(): Promise<void> {
+    return this.fadeCover(0, 420);
+  }
+
+  /** Sizes the picture as the scene's camera would and returns the pixels in one height of its idle view. */
+  private chooseStill(still: HTMLImageElement, demo: DemoId): number {
+    const { minAspect, tallHeight } = PLACEMENT[demo];
+    const { clientWidth, clientHeight } = this.root;
+    // A narrow window shows the full width of the view and more above and below it (see `fitFov`).
+    const unit = Math.min(clientHeight, clientWidth / minAspect);
+    const tall = unit < clientHeight;
+    const src = new URL(`../stills/${demo}-${tall ? 'tall' : 'wide'}.webp`, import.meta.url).href;
+    if (still.src !== src) still.src = src;
+    still.style.height = `${unit * (tall ? tallHeight : 1)}px`;
+    return unit;
+  }
+
+  /** Lays the form over the sheet in the picture, where the live scene will put it too. */
+  public placeOnStill(): void {
+    const still = this.coverEl.querySelector('img');
+    if (!still || !this.meta) return;
+    const { corners, send, sendRadius } = PLACEMENT[this.meta.id];
+    const unit = this.chooseStill(still, this.meta.id);
+    // Stretched behind the picture, for the edges of a window wider or taller than it.
+    this.coverEl.style.backgroundImage = `url("${still.src}")`;
+    const at = ([x, y]: readonly number[]): Pt2 => ({
+      x: this.root.clientWidth / 2 + x! * unit,
+      y: this.root.clientHeight / 2 + y! * unit,
+    });
+    const [tl, tr, bl, br] = corners.map(at) as [Pt2, Pt2, Pt2, Pt2];
+    this.place({ corners: [tl, tr, bl, br], send: at(send), sendRadius: { x: sendRadius[0]! * unit, y: sendRadius[1]! * unit } });
+  }
+
+  /** The message was sent before the scene could play it: holds the form and marks the button as busy. */
+  public setWaiting(waiting: boolean): void {
+    this.waiting = waiting;
+    this.root.classList.toggle('overlay-root--waiting', waiting);
+    this.waitingEl.textContent = waiting ? 'Sending' : '';
+    this.updateVisibility(true);
   }
 
   private async fadeCover(opacity: number, duration: number): Promise<void> {
@@ -238,7 +282,7 @@ export class DomOverlayController {
     this.updateVisibility(true);
   }
 
-  public setScene(meta: ShowcaseSceneMeta, data: ContactFormData): void {
+  private setScene(meta: ShowcaseSceneMeta, data: ContactFormData): void {
     this.meta = meta;
     this.data = { ...data };
     this.lastTransformStr = '';
@@ -313,7 +357,6 @@ export class DomOverlayController {
     this.formPlaneEl.className = `form-plane form-plane--${theme}`;
     this.formPlaneEl.style.width = `${w}px`;
     this.formPlaneEl.style.height = `${h}px`;
-    this.oceanSendBtn = null;
 
     if (theme === 'parchment') {
       this.formPlaneEl.innerHTML = `
@@ -362,20 +405,18 @@ export class DomOverlayController {
         </div>
         <button type="submit" class="ocean-send-btn">${meta.sendLabel}</button>
       `;
-      this.oceanSendBtn = this.formPlaneEl.querySelector<HTMLButtonElement>('.ocean-send-btn');
-      if (this.oceanSendBtn) {
-        this.oceanSendBtn.addEventListener('pointerenter', () => {
-          if (this.phase.kind !== 'idle') return;
-          this.hoveredSend = true;
-          this.callbacks.onSendHover(true);
-        });
-        this.oceanSendBtn.addEventListener('pointerleave', () => {
-          if (this.hoveredSend) {
-            this.hoveredSend = false;
-            this.callbacks.onSendHover(false);
-          }
-        });
-      }
+      const sendBtn = this.formPlaneEl.querySelector<HTMLButtonElement>('.ocean-send-btn');
+      sendBtn?.addEventListener('pointerenter', () => {
+        if (this.phase.kind !== 'idle') return;
+        this.hoveredSend = true;
+        this.callbacks.onSendHover(true);
+      });
+      sendBtn?.addEventListener('pointerleave', () => {
+        if (this.hoveredSend) {
+          this.hoveredSend = false;
+          this.callbacks.onSendHover(false);
+        }
+      });
     } else {
       this.formPlaneEl.innerHTML = `
         <div class="origami-grid">
@@ -454,7 +495,6 @@ export class DomOverlayController {
       e.stopPropagation();
       this.callbacks.onReset();
     });
-    this.warmUpConfirmation();
   }
 
   /**
@@ -463,7 +503,7 @@ export class DomOverlayController {
    * Drawing a copy once while the scene loads, all but invisible, moves the wait to where it is not
    * seen.
    */
-  private warmUpConfirmation(): void {
+  public warmUpConfirmation(): void {
     const copy = this.dispatchedEl.cloneNode(true) as HTMLElement;
     copy.removeAttribute('role');
     copy.removeAttribute('aria-live');
@@ -520,12 +560,12 @@ export class DomOverlayController {
     // Interactive form plane is active ONLY during idle
     this.formPlaneEl.classList.toggle('is-visible', isIdle);
     this.formPlaneEl.setAttribute('aria-hidden', isIdle ? 'false' : 'true');
-    this.formPlaneEl.inert = !isIdle;
+    this.formPlaneEl.inert = !isIdle || this.waiting;
 
     // Screen-projected hit target over 3D wax seal (V1) and 3D cobalt disc (V3)
     const showHitTarget = isIdle && theme !== 'ocean';
     this.sendHitTargetEl.classList.toggle('is-visible', showHitTarget);
-    this.sendHitTargetEl.disabled = !showHitTarget;
+    this.sendHitTargetEl.disabled = !showHitTarget || this.waiting;
 
     // Confirmation overlay fades in during final sweep (0.77..0.85) and stays crisp in dispatched
     const dispAlpha = this.computeDispatchedOpacity();
@@ -536,112 +576,64 @@ export class DomOverlayController {
     this.dispatchedEl.inert = !dispInteractive;
   }
 
+  /** Lays the form over the live sheet. */
   public syncProjection(viewer: ViewerHandle, quad: PaperQuadCorners): void {
-    if (!this.meta) return;
-
-    const theme = this.meta.theme;
-    const [w, h] = CANONICAL_SIZE[theme];
-    const isIdle = this.phase.kind === 'idle';
-
-    if (!isIdle) {
-      return;
-    }
+    if (this.phase.kind !== 'idle') return;
 
     const canvasRect = viewer.canvas.getBoundingClientRect();
     const overlayRect = this.root.getBoundingClientRect();
     const offsetX = canvasRect.left - overlayRect.left;
     const offsetY = canvasRect.top - overlayRect.top;
+    const project = (point: readonly [number, number, number]) => projectPointCss(viewer, point, offsetX, offsetY);
+    /** The rim of the Send button on the side of the sheet's corner `to`, as seen from its corner `from`. */
+    const rim = (from: readonly [number, number, number], to: readonly [number, number, number]) => {
+      const [x, y, z] = normalize3(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
+      const [cx, cy, cz] = quad.sendCenter;
+      const r = Math.max(0.02, quad.sendRadius);
+      return project([cx + x * r, cy + y * r, cz + z * r]);
+    };
 
-    const tl = projectPointCss(viewer, quad.topLeft, offsetX, offsetY);
-    const tr = projectPointCss(viewer, quad.topRight, offsetX, offsetY);
-    const bl = projectPointCss(viewer, quad.bottomLeft, offsetX, offsetY);
-    const br = projectPointCss(viewer, quad.bottomRight, offsetX, offsetY);
+    const tl = project(quad.topLeft);
+    const tr = project(quad.topRight);
+    const bl = project(quad.bottomLeft);
+    const br = project(quad.bottomRight);
+    const send = project(quad.sendCenter);
+    const right = rim(quad.topLeft, quad.topRight);
+    const below = rim(quad.topLeft, quad.bottomLeft);
+    const inView = [tl, tr, bl, br, send].every((p) => p?.inFront);
+    this.place(
+      inView && tl && tr && bl && br && send && right && below
+        ? {
+            corners: [tl, tr, bl, br],
+            send,
+            sendRadius: { x: Math.hypot(right.x - send.x, right.y - send.y), y: Math.hypot(below.x - send.x, below.y - send.y) },
+          }
+        : null,
+    );
+  }
 
-    if (!tl || !tr || !bl || !br || !tl.inFront || !tr.inFront || !bl.inFront || !br.inFront) {
-      this.formPlaneEl.classList.remove('is-projected');
-      this.sendHitTargetEl.classList.remove('is-projected');
-      return;
-    }
-
-    const m3d = computeHomographyMatrix3d(w, h, tl, tr, bl, br);
-    if (!m3d) {
-      this.formPlaneEl.classList.remove('is-projected');
-      this.sendHitTargetEl.classList.remove('is-projected');
-      return;
-    }
+  private place(layout: ScreenLayout | null): void {
+    const theme = this.meta?.theme;
+    const m3d = theme && layout ? computeHomographyMatrix3d(...CANONICAL_SIZE[theme], ...layout.corners) : null;
+    this.formPlaneEl.classList.toggle('is-projected', m3d !== null);
+    // The bottle's button is part of its form.
+    this.sendHitTargetEl.classList.toggle('is-projected', m3d !== null && theme !== 'ocean');
+    if (!layout || !m3d) return;
 
     if (m3d !== this.lastTransformStr) {
       this.formPlaneEl.style.transform = m3d;
       this.lastTransformStr = m3d;
     }
-    this.formPlaneEl.classList.add('is-projected');
-
-    if (theme === 'ocean' && this.oceanSendBtn) {
-      const uv = computeQuadUvForPoint(quad, quad.sendCenter);
-      if (uv && uv.u > 0.15 && uv.u < 0.85 && uv.v > 0.65 && uv.v < 0.96) {
-        this.oceanSendBtn.style.left = `${(uv.u * 100).toFixed(2)}%`;
-        this.oceanSendBtn.style.top = `${(uv.v * 100).toFixed(2)}%`;
-      } else {
-        this.oceanSendBtn.style.left = '50%';
-        this.oceanSendBtn.style.top = '83%';
-      }
-      this.sendHitTargetEl.classList.remove('is-projected');
-      return;
-    }
-
-    // Project 3D sendCenter & sendRadius for V1 wax seal / V3 cobalt disc hit target
-    const sc = projectPointCss(viewer, quad.sendCenter, offsetX, offsetY);
-    if (!sc || !sc.inFront) {
-      this.sendHitTargetEl.classList.remove('is-projected');
-      return;
-    }
-
-    const uAxis = normalize3(
-      quad.topRight[0] - quad.topLeft[0],
-      quad.topRight[1] - quad.topLeft[1],
-      quad.topRight[2] - quad.topLeft[2],
-    );
-    const vAxis = normalize3(
-      quad.bottomLeft[0] - quad.topLeft[0],
-      quad.bottomLeft[1] - quad.topLeft[1],
-      quad.bottomLeft[2] - quad.topLeft[2],
-    );
-
-    const r = Math.max(0.02, quad.sendRadius);
-    const edgeU = projectPointCss(
-      viewer,
-      [
-        quad.sendCenter[0] + uAxis[0] * r,
-        quad.sendCenter[1] + uAxis[1] * r,
-        quad.sendCenter[2] + uAxis[2] * r,
-      ],
-      offsetX,
-      offsetY,
-    );
-    const edgeV = projectPointCss(
-      viewer,
-      [
-        quad.sendCenter[0] + vAxis[0] * r,
-        quad.sendCenter[1] + vAxis[1] * r,
-        quad.sendCenter[2] + vAxis[2] * r,
-      ],
-      offsetX,
-      offsetY,
-    );
-
-    const rx = edgeU ? Math.hypot(edgeU.x - sc.x, edgeU.y - sc.y) : 34;
-    const ry = edgeV ? Math.hypot(edgeV.x - sc.x, edgeV.y - sc.y) : rx;
-    const diamW = Math.max(48, rx * 2.15);
-    const diamH = Math.max(48, ry * 2.15);
-
-    const hitKey = `${sc.x.toFixed(1)},${sc.y.toFixed(1)},${diamW.toFixed(1)},${diamH.toFixed(1)}`;
+    const width = Math.max(48, layout.sendRadius.x * 2.15);
+    const height = Math.max(48, layout.sendRadius.y * 2.15);
+    const { x, y } = layout.send;
+    const hitKey = `${x.toFixed(1)},${y.toFixed(1)},${width.toFixed(1)},${height.toFixed(1)}`;
     if (hitKey !== this.lastHitKey) {
-      this.sendHitTargetEl.style.left = `${(sc.x - diamW * 0.5).toFixed(2)}px`;
-      this.sendHitTargetEl.style.top = `${(sc.y - diamH * 0.5).toFixed(2)}px`;
-      this.sendHitTargetEl.style.width = `${diamW.toFixed(2)}px`;
-      this.sendHitTargetEl.style.height = `${diamH.toFixed(2)}px`;
+      this.sendHitTargetEl.style.left = `${(x - width * 0.5).toFixed(2)}px`;
+      this.sendHitTargetEl.style.top = `${(y - height * 0.5).toFixed(2)}px`;
+      this.sendHitTargetEl.style.width = `${width.toFixed(2)}px`;
+      this.sendHitTargetEl.style.height = `${height.toFixed(2)}px`;
       this.lastHitKey = hitKey;
     }
-    this.sendHitTargetEl.classList.add('is-projected');
   }
 }
