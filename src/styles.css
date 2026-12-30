@@ -1,0 +1,1016 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  --font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-serif: 'Playfair Display', 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #f4efe6;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+#app {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  user-select: none;
+}
+
+#stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+
+#stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Overlay Root & Transitions                                                 */
+/* -------------------------------------------------------------------------- */
+
+.overlay-root {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.overlay-root--instant *,
+.overlay-root--instant {
+  transition: none !important;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Editorial Page Headers (active in ?chrome=0 idle hero mode)                */
+/* -------------------------------------------------------------------------- */
+
+.editorial-header {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s ease;
+}
+
+.editorial-header.is-visible {
+  opacity: 1;
+}
+
+.editorial-header[data-demo='scroll'] {
+  height: 62px;
+  background: rgba(249, 246, 240, 0.94);
+  border-bottom: 1px solid rgba(120, 104, 84, 0.16);
+}
+
+.editorial-header[data-demo='bottle'] {
+  height: 58px;
+  background: rgba(247, 245, 240, 0.96);
+  border-bottom: 1px solid rgba(64, 72, 74, 0.1);
+}
+
+/* Origami: no bar. Hairlines above and below the header row and down both edges of the content
+   column. The card is 0.9 of the viewport height wide at any window size, so the column is that
+   plus a margin. */
+.editorial-header[data-demo='origami'] {
+  --rule: rgba(28, 36, 52, 0.085);
+  --column-edge: max(16px, calc(50% - 45vh - 5vw));
+  height: 100%;
+}
+
+.editorial-header[data-demo='origami']::before,
+.editorial-header[data-demo='origami']::after {
+  content: '';
+  position: absolute;
+}
+
+.editorial-header[data-demo='origami']::before {
+  top: 40px;
+  left: 0;
+  right: 0;
+  height: 36px;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+
+.editorial-header[data-demo='origami']::after {
+  top: 0;
+  bottom: 0;
+  left: var(--column-edge);
+  right: var(--column-edge);
+  border-left: 1px solid var(--rule);
+  border-right: 1px solid var(--rule);
+}
+
+.editorial-header__inner {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+}
+
+.editorial-header__inner--spread {
+  justify-content: space-between;
+  padding: 0 clamp(20px, 4.4vw, 56px);
+}
+
+.editorial-header__inner--center {
+  justify-content: center;
+}
+
+.editorial-header__inner--origami {
+  position: absolute;
+  top: 41px;
+  left: var(--column-edge);
+  right: var(--column-edge);
+  width: auto;
+  height: 36px;
+  justify-content: space-between;
+}
+
+.editorial-brand {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-size: 20px;
+  letter-spacing: 0.08em;
+  color: #2b2520;
+}
+
+.editorial-brand--origami {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 500;
+  font-size: 13px;
+  letter-spacing: 0.07em;
+  color: #1e2636;
+}
+
+.editorial-fold-mark {
+  color: #1e2636;
+}
+
+.editorial-center-title {
+  font-family: var(--font-sans);
+  font-weight: 400;
+  font-size: 21px;
+  letter-spacing: 0.15em;
+  color: #2f3335;
+}
+
+.editorial-nav {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  font-size: 16px;
+  font-weight: 400;
+  color: #342e28;
+}
+
+.editorial-nav--origami {
+  align-self: stretch;
+  gap: 22px;
+  font-size: 11.5px;
+  color: #666d79;
+}
+
+.editorial-nav--origami .editorial-nav__item {
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+
+.editorial-nav__item--active {
+  color: #1f1a16;
+}
+
+/* The underline sits on the rule below the header row. */
+.editorial-nav__item--underlined {
+  color: #1b2434;
+  box-shadow: 0 1.5px 0 #1b2434;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Origami Editorial Hero Title ("Say Hello")                                 */
+/* -------------------------------------------------------------------------- */
+
+/* The card's top edge is 25.3% of the viewport height down at any window size. */
+.origami-hero-heading {
+  position: absolute;
+  top: max(60px, calc(25.3vh - 94px));
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  z-index: 15;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+.overlay-root--frameless .origami-hero-heading {
+  top: max(84px, calc(25.3vh - 78px));
+}
+
+.origami-hero-heading.is-visible {
+  opacity: 1;
+}
+
+.origami-hero-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-weight: 400;
+  font-size: clamp(28px, 2.45vw, 38px);
+  line-height: 1.12;
+  letter-spacing: -0.005em;
+  color: #1b2538;
+}
+
+.origami-hero-subtitle {
+  margin: 5px 0 0;
+  font-family: var(--font-sans);
+  font-weight: 400;
+  font-size: 11.5px;
+  letter-spacing: 0.005em;
+  color: #6a717d;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 3D Perspective-Locked Form Plane (CSS matrix3d homography)                 */
+/* -------------------------------------------------------------------------- */
+
+.form-plane {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  backface-visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  user-select: text;
+  /* On Send the sheet starts to turn at once: a slow fade would show the typed words beside the drawn ones. */
+  transition: opacity 0.07s linear;
+}
+
+.form-plane.is-visible.is-projected {
+  opacity: 1;
+  transition: opacity 0.22s ease;
+  pointer-events: auto;
+}
+
+.form-plane input,
+.form-plane textarea {
+  font-family: var(--font-sans);
+  background: transparent;
+  border: none;
+  outline: none;
+  padding: 0;
+  margin: 0;
+  width: 100%;
+  resize: none;
+  box-shadow: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.form-plane input::placeholder,
+.form-plane textarea::placeholder {
+  opacity: 0.42;
+}
+
+/* --- V1: Parchment Scroll Form (766 x 700 canonical, the sheet of the hero mockup) --- */
+
+.form-plane--parchment {
+  color: #201913;
+}
+
+.parchment-header {
+  position: absolute;
+  left: 11%;
+  right: 11%;
+  top: 14.3%;
+  text-align: center;
+  pointer-events: none;
+}
+
+.parchment-title {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  font-size: 23px;
+  letter-spacing: 0.145em;
+  color: #473626;
+  line-height: 1.2;
+}
+
+.parchment-ornament {
+  display: block;
+  width: 192px;
+  height: 18px;
+  margin: 3px auto 0;
+  stroke: rgba(130, 104, 78, 0.76);
+  fill: none;
+  stroke-width: 1.35;
+  stroke-linecap: round;
+}
+
+.parchment-row-two {
+  position: absolute;
+  left: 11%;
+  right: 11%;
+  top: 26.1%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 33px;
+}
+
+.parchment-field {
+  display: flex;
+  flex-direction: column;
+}
+
+.parchment-label {
+  font-size: 20px;
+  font-weight: 400;
+  color: #6b5743;
+  line-height: 1.25;
+  margin-bottom: 9px;
+}
+
+.parchment-field input {
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1.35;
+  color: #201913;
+  padding-bottom: 6px;
+  border-bottom: 1.5px solid rgba(126, 105, 82, 0.76);
+  transition: border-color 0.16s ease;
+}
+
+.parchment-field input:focus {
+  border-bottom-color: #7c1410;
+}
+
+.parchment-message {
+  position: absolute;
+  left: 11%;
+  right: 11%;
+  top: 41.5%;
+  display: flex;
+  flex-direction: column;
+}
+
+.parchment-message .parchment-label {
+  margin-bottom: 0;
+}
+
+.parchment-message textarea {
+  margin-top: 6px;
+  font-size: 24px;
+  font-weight: 400;
+  color: #201913;
+  line-height: 36px;
+  height: 148px;
+  overflow: hidden;
+  padding-top: 0;
+  --rule-color: rgba(148, 128, 102, 0.62);
+  background-image:
+    linear-gradient(to bottom, var(--rule-color), var(--rule-color)),
+    linear-gradient(to bottom, var(--rule-color), var(--rule-color)),
+    linear-gradient(to bottom, var(--rule-color), var(--rule-color)),
+    linear-gradient(to bottom, var(--rule-color), var(--rule-color));
+  background-repeat: no-repeat;
+  background-size: 100% 1.5px;
+  background-position:
+    0 35px,
+    0 71px,
+    0 107px,
+    0 143px;
+}
+
+.parchment-message textarea:focus {
+  --rule-color: rgba(124, 20, 16, 0.52);
+}
+
+/* --- V2: Ocean Ivory Card Form (640 x 480 canonical) --- */
+
+.form-plane--ocean {
+  color: #1e252b;
+}
+
+.ocean-grid {
+  position: absolute;
+  left: 8.5%;
+  right: 8.5%;
+  top: 15.2%;
+  display: grid;
+  grid-template-columns: 122px 1fr;
+  row-gap: 24px;
+  align-items: baseline;
+}
+
+.ocean-label {
+  font-size: 20.5px;
+  font-weight: 600;
+  color: #1a2127;
+  letter-spacing: -0.005em;
+}
+
+.ocean-label--top {
+  align-self: start;
+  padding-top: 4px;
+}
+
+.form-plane .ocean-input {
+  font-size: 20.5px;
+  font-weight: 400;
+  color: #1c2329;
+  line-height: 1.4;
+  padding-bottom: 10px;
+  border-bottom: 1.35px solid rgba(114, 104, 90, 0.48);
+  transition: border-color 0.16s ease;
+}
+
+.form-plane .ocean-input:focus {
+  border-bottom-color: #1d7583;
+}
+
+.ocean-textarea-wrap {
+  position: relative;
+  border-bottom: 1.35px solid rgba(114, 104, 90, 0.48);
+  padding-bottom: 6px;
+  transition: border-color 0.16s ease;
+}
+
+.ocean-textarea-wrap:focus-within {
+  border-bottom-color: #1d7583;
+}
+
+.form-plane .ocean-textarea {
+  display: block;
+  font-size: 20.5px;
+  font-weight: 400;
+  color: #1c2329;
+  line-height: 30.8px;
+  height: 98px;
+  overflow: hidden;
+}
+
+.ocean-resize-hatch {
+  position: absolute;
+  right: 1px;
+  bottom: 4px;
+  stroke: rgba(130, 122, 110, 0.56);
+  stroke-width: 1.15;
+  pointer-events: none;
+}
+
+.ocean-send-btn {
+  position: absolute;
+  left: 50%;
+  top: 83%;
+  transform: translate(-50%, -50%);
+  min-width: 196px;
+  height: 54px;
+  padding: 0 32px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(176, 152, 108, 0.82);
+  background: linear-gradient(180deg, rgba(242, 248, 248, 0.96) 0%, rgba(220, 234, 236, 0.92) 100%);
+  box-shadow:
+    0 8px 20px rgba(20, 52, 60, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 -1px 0 rgba(164, 140, 96, 0.24);
+  font-family: var(--font-sans);
+  font-size: 16.5px;
+  font-weight: 500;
+  letter-spacing: 0.085em;
+  color: #1f3036;
+  cursor: pointer;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+}
+
+.ocean-send-btn:hover {
+  transform: translate(-50%, -53%);
+  border-color: rgba(166, 138, 86, 0.95);
+  background: linear-gradient(180deg, rgba(248, 252, 252, 0.98) 0%, rgba(224, 240, 242, 0.95) 100%);
+  box-shadow:
+    0 11px 24px rgba(18, 56, 66, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.ocean-send-btn:active {
+  transform: translate(-50%, -48%) scale(0.985);
+}
+
+.ocean-send-btn:focus-visible {
+  outline: 2px solid #167a8a;
+  outline-offset: 3px;
+}
+
+/* --- V3: Origami Stationery Form (640 x 480 canonical) --- */
+
+.form-plane--origami {
+  color: #0e1626;
+}
+
+.origami-grid {
+  position: absolute;
+  left: 11.5%;
+  right: 11.5%;
+  top: 23.2%;
+  display: grid;
+  grid-template-columns: 102px 1fr;
+  row-gap: 20px;
+  align-items: baseline;
+}
+
+.origami-label {
+  font-size: 18.5px;
+  font-weight: 400;
+  color: #2d384a;
+}
+
+/* The message row sits a little lower than the grid would put it, clear of the card's centre fold. */
+.origami-label--top {
+  align-self: start;
+  margin-top: 13px;
+  padding-top: 3px;
+}
+
+.form-plane .origami-input {
+  font-size: 20px;
+  font-weight: 400;
+  color: #0e1626;
+  line-height: 1.38;
+  padding-bottom: 9px;
+  border-bottom: 1.35px solid rgba(30, 44, 68, 0.42);
+  transition: border-color 0.16s ease;
+}
+
+.form-plane .origami-input:focus {
+  border-bottom-color: #2455e6;
+}
+
+.form-plane .origami-textarea {
+  font-size: 20px;
+  font-weight: 400;
+  color: #0e1626;
+  line-height: 32.5px;
+  height: 98px;
+  margin-top: 13px;
+  overflow: hidden;
+  padding-bottom: 4px;
+  border-bottom: 1.35px solid rgba(30, 44, 68, 0.42);
+  transition: border-color 0.16s ease;
+}
+
+.form-plane .origami-textarea:focus {
+  border-bottom-color: #2455e6;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Transparent 3D Send Hit Target (V1 Wax Seal & V3 Cobalt Disc)              */
+/* -------------------------------------------------------------------------- */
+
+.send-hit-target {
+  position: absolute;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 14;
+  transition: box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.send-hit-target.is-visible.is-projected {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.send-hit-target--parchment:hover {
+  box-shadow: 0 0 0 3px rgba(176, 40, 28, 0.16);
+}
+
+.send-hit-target--origami:hover {
+  box-shadow: 0 0 0 4px rgba(36, 85, 230, 0.2);
+}
+
+.send-hit-target:focus-visible {
+  outline: 2px solid #2455e6;
+  outline-offset: 4px;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Dispatched Confirmation Overlays (1:1 per mockup)                          */
+/* -------------------------------------------------------------------------- */
+
+.dispatched-overlay {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  z-index: 18;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.45s ease;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: max-content;
+  max-width: 92vw;
+}
+
+.dispatched-overlay.is-visible {
+  pointer-events: auto;
+}
+
+/* V1: Scroll & Pigeon — serif dark ink over sunlit desk */
+.dispatched-overlay--scroll {
+  top: 72%;
+}
+
+.dispatched-title--scroll {
+  margin: 0 0 16px;
+  font-family: var(--font-serif);
+  font-weight: 400;
+  font-size: clamp(32px, 3.3vw, 42px);
+  letter-spacing: -0.01em;
+  color: #241e18;
+  text-shadow: 0 1px 16px rgba(248, 242, 232, 0.65);
+}
+
+.dispatched-reset--scroll {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 20px;
+  border-radius: 999px;
+  border: 1px solid rgba(114, 96, 76, 0.36);
+  background: rgba(249, 245, 236, 0.72);
+  backdrop-filter: blur(8px);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 400;
+  color: #2f2821;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+}
+
+.dispatched-reset--scroll:hover {
+  background: rgba(255, 252, 246, 0.92);
+  border-color: rgba(114, 96, 76, 0.6);
+  transform: translateY(-1px);
+}
+
+/* V2: Message in a Bottle — crisp white over sunlit horizon */
+.dispatched-overlay--bottle {
+  top: 28%;
+}
+
+.dispatched-title--bottle {
+  margin: 0 0 10px;
+  font-family: var(--font-sans);
+  font-weight: 500;
+  font-size: clamp(28px, 3vw, 38px);
+  letter-spacing: -0.015em;
+  color: #ffffff;
+  text-shadow: 0 2px 18px rgba(14, 48, 60, 0.45);
+}
+
+.dispatched-reset--bottle {
+  background: transparent;
+  border: none;
+  padding: 6px 12px;
+  font-family: var(--font-sans);
+  font-size: 15.5px;
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.96);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1.2px;
+  text-shadow: 0 1px 12px rgba(14, 48, 60, 0.45);
+  cursor: pointer;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.dispatched-reset--bottle:hover {
+  opacity: 0.82;
+  transform: translateY(-1px);
+}
+
+/* V3: Origami Plane — clean dark slate sans + cobalt link */
+.dispatched-overlay--origami {
+  top: 47%;
+}
+
+.dispatched-title--origami {
+  margin: 0 0 10px;
+  font-family: var(--font-sans);
+  font-weight: 400;
+  font-size: clamp(32px, 3.5vw, 48px);
+  letter-spacing: -0.02em;
+  color: #1b2434;
+}
+
+.dispatched-reset--origami {
+  background: transparent;
+  border: none;
+  padding: 6px 14px;
+  font-family: var(--font-sans);
+  font-size: 17px;
+  font-weight: 500;
+  color: #2455e6;
+  cursor: pointer;
+  transition: color 0.16s ease, transform 0.16s ease;
+}
+
+.dispatched-reset--origami:hover {
+  color: #193fb5;
+  transform: translateX(2px);
+}
+
+/* Upright windows show more above and below the scene: the captions move to the clear part of it. */
+@media (max-aspect-ratio: 1/1) {
+  .dispatched-overlay--scroll {
+    top: 22%;
+  }
+
+  .dispatched-overlay--origami {
+    top: 30%;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Floating Showcase Chrome (gelatin.dev/showcase style, hidden on ?chrome=0) */
+/* -------------------------------------------------------------------------- */
+
+.showcase-chrome {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+}
+
+.showcase-chrome[hidden] {
+  display: none !important;
+}
+
+.showcase-bar {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 24px);
+  padding: 6px 8px 6px 12px;
+  border-radius: 999px;
+  background: rgba(252, 250, 246, 0.78);
+  backdrop-filter: blur(16px) saturate(1.25);
+  -webkit-backdrop-filter: blur(16px) saturate(1.25);
+  border: 1px solid rgba(40, 34, 28, 0.11);
+  box-shadow: 0 8px 30px rgba(24, 20, 16, 0.08);
+  pointer-events: auto;
+  color: #26221e;
+}
+
+#app[data-theme='ocean'] .showcase-bar {
+  background: rgba(15, 36, 44, 0.56);
+  border-color: rgba(255, 255, 255, 0.22);
+  box-shadow: 0 10px 32px rgba(8, 28, 36, 0.24);
+  color: rgba(255, 255, 255, 0.94);
+}
+
+.showcase-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding-right: 8px;
+  border-right: 1px solid currentColor;
+  border-right-color: rgba(128, 128, 128, 0.24);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  opacity: 0.85;
+}
+
+.showcase-brand__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #2455e6, #27a3b5);
+}
+
+.showcase-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.showcase-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  opacity: 0.72;
+  transition: opacity 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+}
+
+.showcase-tab:hover {
+  opacity: 1;
+  background: rgba(128, 128, 128, 0.1);
+}
+
+.showcase-tab.is-active {
+  opacity: 1;
+  background: rgba(34, 30, 26, 0.9);
+  color: #fdfbf7;
+}
+
+#app[data-theme='ocean'] .showcase-tab.is-active {
+  background: rgba(255, 255, 255, 0.94);
+  color: #122a33;
+}
+
+#app[data-theme='origami'] .showcase-tab.is-active {
+  background: #1f3264;
+  color: #ffffff;
+}
+
+.showcase-tab__idx {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  opacity: 0.78;
+}
+
+.showcase-tab__sep {
+  opacity: 0.45;
+}
+
+.showcase-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding-left: 8px;
+  border-left: 1px solid rgba(128, 128, 128, 0.24);
+}
+
+.showcase-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(128, 128, 128, 0.24);
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  opacity: 0.82;
+  transition: opacity 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+}
+
+.showcase-pill:hover {
+  opacity: 1;
+  background: rgba(128, 128, 128, 0.12);
+}
+
+.showcase-pill.is-active {
+  opacity: 1;
+  background: rgba(36, 85, 230, 0.14);
+  border-color: rgba(36, 85, 230, 0.4);
+}
+
+#app[data-theme='ocean'] .showcase-pill.is-active {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.42);
+}
+
+.showcase-pill--icon {
+  width: 30px;
+  padding: 0;
+  justify-content: center;
+}
+
+.showcase-pill.is-muted .sound-waves {
+  opacity: 0.22;
+}
+
+.showcase-footer-meta {
+  position: absolute;
+  left: 18px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.meta-badge {
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: rgba(252, 250, 246, 0.72);
+  border: 1px solid rgba(40, 34, 28, 0.12);
+  color: #3a342e;
+  backdrop-filter: blur(10px);
+}
+
+#app[data-theme='ocean'] .meta-badge {
+  background: rgba(12, 34, 42, 0.54);
+  border-color: rgba(255, 255, 255, 0.2);
+  color: rgba(255, 255, 255, 0.9);
+}
+
+@media (max-width: 900px) {
+  .showcase-brand {
+    display: none;
+  }
+
+  .showcase-pill span {
+    display: none;
+  }
+
+  .showcase-tab {
+    padding: 6px 9px;
+    font-size: 11.5px;
+  }
+}
+
+/* A first load can take several seconds. The note waits a moment, so quick loads never flash it, and
+   moves by opacity alone, which keeps running while the scene is being painted. */
+.stage-cover {
+  display: grid;
+  place-items: center;
+}
+
+.stage-cover span {
+  font-family: var(--font-serif);
+  font-size: 19px;
+  font-style: italic;
+  color: rgba(38, 32, 26, 0.78);
+  opacity: 0;
+  will-change: opacity;
+  transition: opacity 200ms;
+}
+
+[inert] > .stage-cover span {
+  animation: stage-cover-note 2.4s ease-in-out 700ms infinite alternate both;
+}
+
+@keyframes stage-cover-note {
+  0% { opacity: 0; }
+  35%, 100% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [inert] > .stage-cover span {
+    animation: none;
+    opacity: 1;
+  }
+}

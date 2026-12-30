@@ -1,0 +1,48 @@
+{
+  "name": "gelatin-contact-forms",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Three interactive 3D contact forms for the web, built with the Gelatin engine: a carrier pigeon, a message in a bottle and an origami plane. WebGPU, fully procedural.",
+  "license": "MIT",
+  "author": "IanCadle (https://github.com/IanCadle)",
+  "homepage": "https://github.com/IanCadle/gelatin-contact-forms#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IanCadle/gelatin-contact-forms.git"
+  },
+  "bugs": {
+    "url": "https://github.com/IanCadle/gelatin-contact-forms/issues"
+  },
+  "keywords": [
+    "gelatin",
+    "webgpu",
+    "wgsl",
+    "3d",
+    "contact-form",
+    "procedural-generation",
+    "creative-coding",
+    "typescript"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=22.6.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run typecheck && npm run check:fold",
+    "check:fold": "node --experimental-strip-types scripts/check-origami-fold.mjs",
+    "check:visuals": "node scripts/verify-visuals.mjs",
+    "check:switching": "node scripts/check-switching.mjs",
+    "film": "node scripts/record-demo.mjs"
+  },
+  "dependencies": {
+    "@gelatin/engine": "^1.9.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.0",
+    "vite": "^6.2.0"
+  }
+}
